@@ -143,7 +143,10 @@ fn parses_bare_and_filename_hashes_including_unicode_spaces_and_crlf() {
         format!("{}\r\n", hash.to_uppercase()),
         format!("{hash}  å file .bin\r\n"),
     ] {
-        assert_eq!(parse_expected_hash(&contents, "å file .bin").unwrap(), hash);
+        assert_eq!(
+            parse_expected_hash(&contents, "å file .bin", HashAlgorithm::Blake3).unwrap(),
+            hash
+        );
     }
     for contents in [
         "invalid".into(),
@@ -152,7 +155,7 @@ fn parses_bare_and_filename_hashes_including_unicode_spaces_and_crlf() {
         format!("{hash}\n{hash}"),
         format!("{hash}  a.bin\n{hash}  a.bin\n"),
     ] {
-        assert!(parse_expected_hash(&contents, "a.bin").is_err());
+        assert!(parse_expected_hash(&contents, "a.bin", HashAlgorithm::Blake3).is_err());
     }
 }
 
@@ -402,9 +405,12 @@ fn large_reader_reports_intermediate_progress_with_bounded_reads_and_cancellatio
     let size = 65 * 1024 * 1024;
     let cancel = AtomicBool::new(false);
     let mut updates = Vec::new();
-    let actual = hash_reader(GeneratedReader { remaining: size }, &cancel, |count| {
-        updates.push(count)
-    })
+    let actual = hash_reader(
+        HashAlgorithm::Blake3,
+        GeneratedReader { remaining: size },
+        &cancel,
+        |count| updates.push(count),
+    )
     .unwrap();
     let mut expected = blake3::Hasher::new();
     for _ in 0..65 {
@@ -413,12 +419,15 @@ fn large_reader_reports_intermediate_progress_with_bounded_reads_and_cancellatio
     assert_eq!(actual, expected.finalize().to_hex().as_str());
     assert!(updates[0] > 0 && updates[0] < size as u64);
     assert_eq!(updates.last(), Some(&(size as u64)));
-    assert!(
-        hash_reader(GeneratedReader { remaining: size }, &cancel, |_| {
+    assert!(hash_reader(
+        HashAlgorithm::Blake3,
+        GeneratedReader { remaining: size },
+        &cancel,
+        |_| {
             cancel.store(true, Ordering::SeqCst);
-        })
-        .is_err()
-    );
+        }
+    )
+    .is_err());
 }
 
 #[test]
@@ -429,14 +438,180 @@ fn stream_errors_are_reported_and_oversized_sidecars_are_rejected() {
             Err(std::io::Error::other("fixture read error"))
         }
     }
-    assert!(hash_reader(BrokenReader, &AtomicBool::new(false), |_| {})
-        .unwrap_err()
-        .contains("fixture read error"));
+    assert!(hash_reader(
+        HashAlgorithm::Blake3,
+        BrokenReader,
+        &AtomicBool::new(false),
+        |_| {}
+    )
+    .unwrap_err()
+    .contains("fixture read error"));
     let dir = TempDir::new();
     dir.write("a.b3", vec![b'0'; SIDECAR_LIMIT as usize + 1]);
-    assert!(
-        read_expected_hash(&LocalFsDriver, &dir.input("a.b3", "file").path, "a")
-            .unwrap_err()
-            .contains("64 KiB")
+    assert!(read_expected_hash(
+        &LocalFsDriver,
+        &dir.input("a.b3", "file").path,
+        "a",
+        HashAlgorithm::Blake3,
+    )
+    .unwrap_err()
+    .contains("64 KiB"));
+}
+
+fn digest_of(algorithm: HashAlgorithm, data: &[u8]) -> String {
+    hash_reader(algorithm, data, &AtomicBool::new(false), |_| {}).unwrap()
+}
+
+#[test]
+fn parses_gnu_binary_and_bsd_tagged_records_for_each_algorithm() {
+    let name = "å file (1).bin";
+    for algorithm in [
+        HashAlgorithm::Blake3,
+        HashAlgorithm::Md5,
+        HashAlgorithm::Sha1,
+        HashAlgorithm::Sha224,
+        HashAlgorithm::Sha256,
+        HashAlgorithm::Sha384,
+        HashAlgorithm::Sha512,
+    ] {
+        let hash = digest_of(algorithm, b"sample");
+        let tag = algorithm.label().replace('-', "");
+        for contents in [
+            hash.clone(),
+            format!("{}\r\n", hash.to_uppercase()),
+            format!("{hash}  {name}\n"),
+            format!("{hash} *{name}\r\n"),
+            format!("{tag} ({name}) = {hash}\n"),
+            format!(
+                "{} ({name}) = {}\r\n",
+                tag.to_lowercase(),
+                hash.to_uppercase()
+            ),
+        ] {
+            assert_eq!(
+                parse_expected_hash(&contents, name, algorithm).as_deref(),
+                Ok(hash.as_str()),
+                "{algorithm:?}: {contents:?}"
+            );
+        }
+    }
+    let sha256 = digest_of(HashAlgorithm::Sha256, b"sample");
+    // OpenSSL `dgst` spelling.
+    assert_eq!(
+        parse_expected_hash(
+            &format!("SHA2-256(a.bin)= {sha256}\n"),
+            "a.bin",
+            HashAlgorithm::Sha256
+        ),
+        Ok(sha256.clone())
     );
+    let md5 = digest_of(HashAlgorithm::Md5, b"sample");
+    let error = |contents: String, algorithm| {
+        parse_expected_hash(&contents, "a.bin", algorithm).unwrap_err()
+    };
+    assert_eq!(
+        error(sha256.clone(), HashAlgorithm::Md5),
+        "Expected a 32-digit MD5 digest"
+    );
+    assert_eq!(
+        error(format!("{md5}  a.bin\n"), HashAlgorithm::Sha1),
+        "Expected a 40-digit SHA-1 digest"
+    );
+    assert!(error(
+        format!("SHA512 (a.bin) = {sha256}\n"),
+        HashAlgorithm::Sha256
+    )
+    .contains("does not match"));
+    assert!(error(format!("MD5 (a.bin) = {md5}\n"), HashAlgorithm::Sha1).contains("does not match"));
+    assert!(error(
+        format!("SHA256 (other.bin) = {sha256}\n"),
+        HashAlgorithm::Sha256
+    )
+    .contains("filename does not match"));
+    assert!(
+        error(format!("{md5}  other.bin"), HashAlgorithm::Md5).contains("filename does not match")
+    );
+    assert!(error(format!("{md5} a.bin"), HashAlgorithm::Md5).starts_with("Expected a digest"));
+    assert!(
+        error(format!("{md5}  a.bin\n{md5}  a.bin\n"), HashAlgorithm::Md5)
+            .contains("single checksum record")
+    );
+    assert!(error("SHA256 a.bin".into(), HashAlgorithm::Sha256).starts_with("Expected a digest"));
+}
+
+#[test]
+fn mixed_algorithm_selection_checks_each_pair_and_reports_algorithms() {
+    let dir = TempDir::new();
+    for name in ["a.bin", "b.bin", "c.bin", "d.bin", "e.bin", "f.bin"] {
+        dir.write(name, name);
+    }
+    let digest = |algorithm, name: &str| digest_of(algorithm, name.as_bytes());
+    dir.write("a.bin.b3", digest(HashAlgorithm::Blake3, "a.bin"));
+    dir.write(
+        "b.bin.md5",
+        format!("{}  b.bin\n", digest(HashAlgorithm::Md5, "b.bin")),
+    );
+    dir.write(
+        "c.bin.SHA256",
+        format!(
+            "SHA256 (c.bin) = {}\n",
+            digest(HashAlgorithm::Sha256, "c.bin")
+        ),
+    );
+    dir.write(
+        "d.bin.sha512sum",
+        format!("{} *d.bin\r\n", digest(HashAlgorithm::Sha512, "d.bin")),
+    );
+    dir.write("e.bin.sha1", "0".repeat(40));
+    // A BLAKE3-length digest in an MD5 sidecar is an error, not a guess.
+    dir.write("f.bin.md5", digest(HashAlgorithm::Blake3, "f.bin"));
+    dir.write("SHA256SUMS", "ignored");
+    let messages = run(
+        &dir,
+        &[
+            ("a.bin.b3", "file"),
+            ("b.bin.md5", "file"),
+            ("c.bin.SHA256", "file"),
+            ("d.bin.sha512sum", "file"),
+            ("e.bin.sha1", "file"),
+            ("f.bin.md5", "file"),
+            ("SHA256SUMS", "file"),
+        ],
+        Arc::new(LocalFsDriver),
+        true,
+        false,
+    );
+    let result = final_result(&messages);
+    assert_eq!(result.ignored_count, 1);
+    assert_eq!(
+        result
+            .items
+            .iter()
+            .map(|item| (item.algorithm, item.status.clone()))
+            .collect::<Vec<_>>(),
+        vec![
+            (HashAlgorithm::Blake3, HashCheckStatus::Matched),
+            (HashAlgorithm::Md5, HashCheckStatus::Matched),
+            (HashAlgorithm::Sha256, HashCheckStatus::Matched),
+            (HashAlgorithm::Sha512, HashCheckStatus::Matched),
+            (HashAlgorithm::Sha1, HashCheckStatus::Mismatched),
+            (HashAlgorithm::Md5, HashCheckStatus::Error),
+        ]
+    );
+    assert_eq!(
+        result.items[5].error.as_deref(),
+        Some("Expected a 32-digit MD5 digest")
+    );
+    let saved = messages
+        .iter()
+        .find_map(|message| match message {
+            ServerMessage::HashCheckReportSaved { path, .. } => Some(path),
+            _ => None,
+        })
+        .unwrap();
+    let report = std::fs::read_to_string(saved).unwrap();
+    assert!(report.starts_with("fbro hash check\n"));
+    for label in ["BLAKE3", "MD5", "SHA-256", "SHA-512", "SHA-1"] {
+        assert!(report.contains(&format!("Algorithm: {label}\n")), "{label}");
+    }
 }

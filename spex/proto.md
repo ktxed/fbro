@@ -1116,8 +1116,11 @@ The new backend messages are correlated by `jobId`:
 - `HashCheckReportFailed { timestamp, jobId, message }` reports saving failure
   without discarding hash-check results or failing the completed check job.
 
-Each item contains `hashPath`, `counterpartPath`, `status`, `expectedHash`,
-`actualHash`, and `error`. The final three fields are nullable. Status values
+Each item contains `hashPath`, `counterpartPath`, `algorithm`, `status`,
+`expectedHash`, `actualHash`, and `error`. The final three fields are nullable.
+`algorithm` is required and is one of `blake3`, `md5`, `sha1`, `sha224`,
+`sha256`, `sha384`, or `sha512`; the backend derives it from the sidecar
+extension (see `bro.md` §7.2). Status values
 are `pending`, `checking`, `matched`, `mismatched`, `error`, and `cancelled`.
 The final result snapshot is sent before terminal `JobEvent`. Backend job
 metadata retains the complete result and report outcome. See `bro.md` §7.2.

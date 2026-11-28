@@ -333,6 +333,7 @@ mod tests {
                 items: vec![HashCheckBroFileSchema {
                     hash_path: "file.b3".into(),
                     counterpart_path: "file".into(),
+                    algorithm: crate::ws::protocol::HashAlgorithm::Blake3,
                     status: HashCheckStatus::Mismatched,
                     expected_hash: Some("expected".into()),
                     actual_hash: Some("actual".into()),

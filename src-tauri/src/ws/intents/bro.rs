@@ -557,7 +557,7 @@ async fn list_bros_for_request(scope: &Value, args: &Value, ctx: &mut IntentCont
                         .drivers
                         .get(&panel.source_id)
                         .is_some_and(|driver| driver.is_local())
-                    && has_selected_b3(panel, parsed.target_path.as_deref())
+                    && has_selected_checksum_sidecar(panel, parsed.target_path.as_deref())
             })
             .map(|panel| (panel.source_id.clone(), panel.path.clone()));
         let hash_generate_location = state_guard
@@ -572,7 +572,7 @@ async fn list_bros_for_request(scope: &Value, args: &Value, ctx: &mut IntentCont
                         .drivers
                         .get(&panel.source_id)
                         .is_some_and(|driver| driver.is_local())
-                    && has_selected_hash_input(panel, parsed.target_path.as_deref(), false)
+                    && has_selected_hash_source(panel, parsed.target_path.as_deref())
             })
             .map(|panel| (panel.source_id.clone(), panel.path.clone()));
         let result = match state_guard.panels.get(&panel_id) {
@@ -1628,32 +1628,54 @@ async fn launch_hash_bro(
 }
 
 /// Inspect every selected entry without doing I/O or relying on the ranking sample.
-fn has_selected_b3(panel: &crate::state::Panel, target_path: Option<&str>) -> bool {
-    has_selected_hash_input(panel, target_path, true)
+fn has_selected_checksum_sidecar(panel: &crate::state::Panel, target_path: Option<&str>) -> bool {
+    selection_has_file(
+        &panel.entries,
+        panel.cursor,
+        &panel.selection,
+        target_path,
+        is_checksum_sidecar_name,
+    )
 }
 
-fn has_selected_hash_input(
-    panel: &crate::state::Panel,
+/// Generate hashes accepts any regular file except fbro's own `.b3` output.
+fn has_selected_hash_source(panel: &crate::state::Panel, target_path: Option<&str>) -> bool {
+    selection_has_file(
+        &panel.entries,
+        panel.cursor,
+        &panel.selection,
+        target_path,
+        |name| !name.ends_with(".b3"),
+    )
+}
+
+fn is_checksum_sidecar_name(name: &str) -> bool {
+    crate::jobs::hash::sidecar_algorithm(name).is_some()
+}
+
+/// Whether the explicit target, the selection, or (without a selection) the
+/// cursor entry is a regular file whose name `accepts`.
+fn selection_has_file(
+    entries: &[crate::ws::protocol::EntrySchema],
+    cursor: usize,
+    selection: &[usize],
     target_path: Option<&str>,
-    sidecars: bool,
+    accepts: impl Fn(&str) -> bool,
 ) -> bool {
-    let is_b3 = |entry: &crate::ws::protocol::EntrySchema| {
-        entry.kind == "file" && entry.name.ends_with(".b3") == sidecars
-    };
+    let matches =
+        |entry: &crate::ws::protocol::EntrySchema| entry.kind == "file" && accepts(&entry.name);
     if let Some(path) = target_path {
         let name = path.rsplit(['/', '\\']).next().unwrap_or("");
-        panel
-            .entries
+        entries
             .iter()
-            .any(|entry| entry.name == name && is_b3(entry))
-    } else if panel.selection.is_empty() {
-        panel.entries.get(panel.cursor).is_some_and(is_b3)
+            .any(|entry| entry.name == name && matches(entry))
+    } else if selection.is_empty() {
+        entries.get(cursor).is_some_and(matches)
     } else {
-        panel
-            .selection
+        selection
             .iter()
-            .filter_map(|index| panel.entries.get(*index))
-            .any(is_b3)
+            .filter_map(|index| entries.get(*index))
+            .any(matches)
     }
 }
 
@@ -2272,6 +2294,50 @@ mod tests {
             &std::collections::HashMap::from([("overwriteExisting".into(), "yes".into())])
         )
         .is_err());
+    }
+
+    fn entry(name: &str, kind: &str) -> crate::ws::protocol::EntrySchema {
+        crate::ws::protocol::EntrySchema {
+            name: name.into(),
+            kind: kind.into(),
+            target_kind: None,
+            browsable_archive: false,
+            size: None,
+            mtime: None,
+            btime: None,
+            permissions: None,
+            icon_name: None,
+            cc: None,
+            source_path: None,
+            path_hint: None,
+            git_status: None,
+            git_details: None,
+        }
+    }
+
+    #[test]
+    fn check_hashes_discovery_recognises_every_checksum_extension() {
+        let entries = [
+            entry("a.bin", "file"),
+            entry("x.SHA512", "file"),
+            entry("dir.md5", "dir"),
+            entry("notes.sha", "file"),
+        ];
+        let offered = |cursor, selection: &[usize], target| {
+            super::selection_has_file(
+                &entries,
+                cursor,
+                selection,
+                target,
+                super::is_checksum_sidecar_name,
+            )
+        };
+        assert!(offered(1, &[], None));
+        assert!(offered(0, &[0, 1], None));
+        assert!(offered(0, &[], Some("/f/x.SHA512")));
+        assert!(!offered(0, &[0, 2, 3], None));
+        assert!(!offered(2, &[], None));
+        assert!(!offered(1, &[], Some("/f/notes.sha")));
     }
 
     #[test]

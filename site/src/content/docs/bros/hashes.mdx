@@ -1,6 +1,6 @@
 ---
 title: Hashes
-description: Create BLAKE3 checksum files and verify files against them.
+description: Create BLAKE3 checksum files and verify files against BLAKE3, MD5 or SHA checksums.
 ---
 
 import Shortcut from "../../../components/Shortcut.astro";
@@ -8,8 +8,10 @@ import Screenshot from "../../../components/Screenshot.astro";
 
 fbro can write a **BLAKE3** checksum next to each file and later check that the
 file still matches it, for example after copying to a backup disk. The checksum
-for `photo.jpg` is stored in `photo.jpg.b3`. A `.b3` file is text, so the
-inline **Edit** choice opens it in an [editor tab](../../viewing/editor/#editor-tabs).
+for `photo.jpg` is stored in `photo.jpg.b3`. **Check hashes** also accepts the
+MD5 and SHA checksum files that downloads often come with, such as
+`archive.zip.sha256`. Checksum files are text, so the inline **Edit** choice
+opens them in an [editor tab](../../viewing/editor/#editor-tabs).
 
 Both bros work on the files in the current folder of a local disk. They don't
 go into subfolders.
@@ -29,21 +31,48 @@ links and `.b3` files in the selection are ignored. **Close** (or
 
 ## Check hashes
 
-1. Select the `.b3` files. Selecting a whole folder's contents with
-   <Shortcut id="panel.selection.select_all" /> is fine: only `.b3` files with a
-   matching file next to them are checked.
+1. Select the checksum files. Selecting a whole folder's contents with
+   <Shortcut id="panel.selection.select_all" /> is fine: only
+   [checksum files](#checksum-files) with a matching file next to them are
+   checked.
 2. Press <Shortcut id="panel.pass_to_bro" />. **Check hashes** is offered first
-   whenever the selection contains a `.b3` file.
+   whenever the selection contains a checksum file.
 3. Turn on **Save result** to write a report, then choose **Launch**.
 
-Each pair is shown as matched, mismatched or failed, with a summary at the
-end. A mismatch doesn't stop the check.
+Each pair is shown as matched, mismatched or failed, with its algorithm and a
+summary at the end. A mismatch doesn't stop the check.
 
 With **Save result**, fbro writes `fbro-hash-check-<time>.txt` in the folder,
 with the counts, paths, checksums and any errors.
 
-## The `.b3` format
+## Checksum files
 
-A `.b3` file holds one line, `<64 hex digits>  <file name>`, the same layout as
-`b3sum`, so you can verify fbro's checksums with other tools and the other way
-round. A file containing only the 64 hex digits is accepted too.
+The checksum file's extension decides the algorithm, in upper or lower case.
+`archive.zip.sha256` checks `archive.zip` with SHA-256, and one selection can
+mix algorithms.
+
+| Extension | Algorithm |
+|---|---|
+| `.b3`, `.blake3` | BLAKE3 |
+| `.md5`, `.md5sum` | MD5 |
+| `.sha1`, `.sha1sum` | SHA-1 |
+| `.sha224`, `.sha224sum` | SHA-224 |
+| `.sha256`, `.sha256sum` | SHA-256 |
+| `.sha384`, `.sha384sum` | SHA-384 |
+| `.sha512`, `.sha512sum` | SHA-512 |
+
+A checksum file holds a single checksum, written in any of these layouts:
+
+- only the hex digits;
+- `<hex digits>  <file name>`, as written by `b3sum`, `md5sum`, `sha256sum` and
+  friends (`<hex digits> *<file name>` too);
+- `SHA256 (<file name>) = <hex digits>`, as written by `sha256sum --tag`,
+  `shasum --tag` or the macOS `md5` command. The tag must match the extension.
+
+The file name, when present, must be exactly the name of the file next to it.
+A wrong number of digits, a tag for another algorithm or a different file name
+is reported as an error rather than guessed around. Lists that cover several
+files, such as `SHA256SUMS`, are not checked.
+
+**Generate hashes** always writes BLAKE3 `.b3` files in the `b3sum` layout, so
+you can verify fbro's checksums with other tools and the other way round.

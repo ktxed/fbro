@@ -32,6 +32,9 @@ sysinfo = "0.30"
 # Remote-fbro identity & pairing
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 sha2 = "0.10"
+# Checksum sidecars checked by the Check hashes bro (already in the lock file).
+md5 = "0.8"
+sha1 = "0.10"
 hkdf = "0.12"
 base64 = "0.22"
 mdns-sd = "0.22.0"

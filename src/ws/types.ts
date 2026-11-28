@@ -646,9 +646,13 @@ export interface HashGenerateBroFileResultMessage {
   item: HashGenerateBroFile;
 }
 
+/** Chosen by the backend from the sidecar extension (`.b3`, `.md5`, `.sha256`, …). */
+export type HashAlgorithm = "blake3" | "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512";
+
 export interface HashCheckBroFile {
   hashPath: string;
   counterpartPath: string;
+  algorithm: HashAlgorithm;
   status: "pending" | "checking" | "matched" | "mismatched" | "error" | "cancelled";
   expectedHash: string | null;
   actualHash: string | null;

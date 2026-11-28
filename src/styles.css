@@ -4069,6 +4069,12 @@ textarea,
 .hash-check__row-line { display: flex; align-items: center; gap: 8px; }
 .hash-check__name { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
 .hash-check__status { flex-shrink: 0; }
+/* Fixed width so mixed algorithms keep the status column aligned. */
+.hash-check__algo {
+  flex-shrink: 0; min-width: 8ch; padding: 0 6px; text-align: center;
+  border: 1px solid var(--border); border-radius: 10px;
+  color: var(--text-dim); font-size: calc(var(--font-size) - 2px);
+}
 .hash-check__row--matched { color: var(--text-success); }
 .hash-check__row--mismatched,
 .hash-check__row--error { color: var(--text-warning); }

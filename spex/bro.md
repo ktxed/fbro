@@ -817,7 +817,24 @@ as a side effect of report mode.
 
 `builtin:check-hashes` is available on local filesystem panels on Linux, macOS,
 and Windows. It is offered first whenever the full backend-resolved selection
-(or explicit context-menu target) contains a regular file ending in `.b3`.
+(or explicit context-menu target) contains a regular file with a recognised
+checksum extension.
+
+The extension alone selects the algorithm (`jobs::hash::sidecar_algorithm`,
+shared by discovery and the job). Matching is case-insensitive; there is no
+fallback guessing from digest length:
+
+| Extensions | Algorithm | Hex digits |
+|---|---|---|
+| `.b3`, `.blake3` | BLAKE3 | 64 |
+| `.md5`, `.md5sum` | MD5 | 32 |
+| `.sha1`, `.sha1sum` | SHA-1 | 40 |
+| `.sha224`, `.sha224sum` | SHA-224 | 56 |
+| `.sha256`, `.sha256sum` | SHA-256 | 64 |
+| `.sha384`, `.sha384sum` | SHA-384 | 96 |
+| `.sha512`, `.sha512sum` | SHA-512 | 128 |
+
+One selection may mix algorithms.
 Presence detection examines the entire selection, independently of advisory
 ranking samples, and does not inspect sidecar contents or counterparts during
 discovery. Orphan sidecars therefore still offer this Bro.
@@ -829,19 +846,37 @@ is rendered as a checkbox and uses string `"true"` / `"false"` launch values.
 Launch re-resolves the complete selection in the backend and rejects a changed
 source/folder. The `hash-check-bro` job captures its driver and invocation folder.
 It validates pairs against a fresh VFS directory listing: a selected regular
-`a.y.b3` corresponds to the regular sibling `a.y`. Directories, symlinks,
+`a.y.b3` (or `a.y.SHA256`, …) corresponds to the regular sibling `a.y`. Directories, symlinks,
 unrelated entries, and orphan sidecars are ignored and counted. No recursion,
 remote/archive panels, search results, or global selections are supported in v1.
 
-Accepted sidecars contain either a bare 64-digit hexadecimal BLAKE3 digest or
-one `<digest>  <counterpart basename>` line. Hexadecimal is case-insensitive;
-LF/CRLF endings are supported. Filename-bearing lines must name the counterpart
-exactly; they cannot redirect checking to another path. Malformed, oversized
-(over 64 KiB), multiline checksum records, and unreadable files produce per-pair
-errors. Empty counterparts are checked using the empty-input BLAKE3 digest.
+Accepted sidecars contain exactly one record, in one of these forms:
+
+* a bare hexadecimal digest;
+* a GNU text or binary line, `<digest>  <name>` or `<digest> *<name>`
+  (`md5sum`, `sha256sum`, `b3sum`);
+* a BSD tagged line, `TAG (<name>) = <digest>` (`--tag`, macOS `md5`/`shasum`),
+  also in OpenSSL's `TAG(<name>)= <digest>` spelling. The tag must name the
+  extension's algorithm (`SHA256`, `SHA-256`, or `SHA2-256` for `.sha256`);
+  a conflicting tag is an error.
+
+The digest must have the algorithm's exact length. Hexadecimal is
+case-insensitive; LF/CRLF endings are supported. Filename-bearing records must
+name the counterpart exactly; they cannot redirect checking to another path.
+Wrong digest lengths, conflicting tags, filename mismatches, malformed or
+multiline records, oversized sidecars (over 64 KiB), and unreadable files
+produce per-pair errors. Empty counterparts are checked against the
+empty-input digest.
+
+Deferred: multi-file manifests (`SHA256SUMS`), generic `.sha`/`.hash`
+extensions, GNU backslash-escaped or NUL-terminated records, and other
+algorithm families (SHA-3, BLAKE2, CRC). Detached signatures (`.sig`, `.asc`)
+are out of scope.
 
 The job streams files sequentially through VFS in bounded 1 MiB buffers, using
-the bundled `blake3` crate. Normal throttled job progress carries current-file
+the bundled `blake3`, `md5`, `sha1`, and `sha2` crates; no platform commands
+are involved. Result rows, progress messages (“Checking SHA-256 hash”), and
+saved reports name each pair's algorithm. Normal throttled job progress carries current-file
 and overall byte counts; reliable result messages carry per-pair transitions.
 Statuses are `pending`, `checking`, `matched`, `mismatched`, `error`, and
 `cancelled`. Mismatches and individual errors do not stop subsequent checks.

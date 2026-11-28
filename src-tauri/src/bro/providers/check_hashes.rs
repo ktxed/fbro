@@ -17,7 +17,7 @@ impl BroProvider for CheckHashesProvider {
                 name: "Check hashes".to_string(),
                 version: "builtin".to_string(),
                 source: BroSource::Native,
-                detail: Some("Verify files against their .b3 sidecars".to_string()),
+                detail: Some("Verify files against BLAKE3, MD5 or SHA checksum files".to_string()),
                 protocol: BroProtocol::Fnf,
                 output: None,
                 params: vec![BroParam {

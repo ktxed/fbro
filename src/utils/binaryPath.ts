@@ -47,7 +47,7 @@ const DEV_TEXT_EXTENSIONS = new Set([
   "sql", "graphql", "gql", "proto", "tf", "hcl", "gradle", "cmake", "mk", "lock", "diff", "patch",
   // checksum files (`<digest>  <name>` lines), including the .b3 files fbro's hash bro writes
   "b3", "b2", "blake2", "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3",
-  "md5sum", "sha1sum", "sha256sum", "sha512sum", "b3sum", "b2sum", "crc", "crc32", "sfv",
+  "blake3", "md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "b3sum", "b2sum", "crc", "crc32", "sfv",
   // SSH and PEM key material (OpenSSH, PuTTY)
   "pub", "pem", "ppk", "key",
 ]);

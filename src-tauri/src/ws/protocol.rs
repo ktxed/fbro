@@ -1421,10 +1421,25 @@ pub struct HashGenerateBroResultSchema {
 pub struct HashCheckBroFileSchema {
     pub hash_path: String,
     pub counterpart_path: String,
+    /// Chosen from the sidecar extension; never guessed from the digest.
+    pub algorithm: HashAlgorithm,
     pub status: HashCheckStatus,
     pub expected_hash: Option<String>,
     pub actual_hash: Option<String>,
     pub error: Option<String>,
+}
+
+/// Digest algorithm of a checksum sidecar. Behaviour lives in `jobs::hash`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum HashAlgorithm {
+    Blake3,
+    Md5,
+    Sha1,
+    Sha224,
+    Sha256,
+    Sha384,
+    Sha512,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]

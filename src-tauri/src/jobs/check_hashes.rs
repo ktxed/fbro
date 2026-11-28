@@ -14,7 +14,7 @@ use crate::ws::protocol::{
     now, HashCheckBroFileSchema, HashCheckBroResultSchema, HashCheckStatus, ServerMessage, SortSpec,
 };
 
-use crate::jobs::hash::hash_reader;
+use crate::jobs::hash::{hash_reader, sidecar_algorithm, HashAlgorithm};
 #[cfg(test)]
 use crate::jobs::hash::HASH_BUFFER_SIZE;
 const SIDECAR_LIMIT: u64 = 64 * 1024;
@@ -101,17 +101,14 @@ fn check_selection(
     let mut sizes = Vec::new();
     let mut counterpart_names = Vec::new();
     for input in &options.inputs {
-        let counterpart = input
-            .name
-            .strip_suffix(".b3")
-            .filter(|name| !name.is_empty());
-        let pair = counterpart
-            .and_then(|name| files.get(name).map(|size| (name, *size)))
+        let pair = sidecar_algorithm(&input.name)
+            .and_then(|(algorithm, name)| files.get(name).map(|size| (algorithm, name, *size)))
             .filter(|_| input.kind == "file" && files.contains_key(input.name.as_str()));
-        if let Some((name, size)) = pair {
+        if let Some((algorithm, name, size)) = pair {
             result.items.push(HashCheckBroFileSchema {
                 hash_path: driver.resolve_child(&options.folder, &input.name),
                 counterpart_path: driver.resolve_child(&options.folder, name),
+                algorithm,
                 status: HashCheckStatus::Pending,
                 expected_hash: None,
                 actual_hash: None,
@@ -147,25 +144,27 @@ fn check_selection(
         send_item(tx, job_id, item)?;
         let size = sizes[index];
         let mut hashed = 0;
+        let algorithm = item.algorithm;
+        let message = format!("Checking {} hash", algorithm.label());
         reporter.send_snapshot(
             Some(item.counterpart_path.clone()),
-            Some("Checking BLAKE3 hash".into()),
+            Some(message.clone()),
             size,
             0,
             false,
         );
-        let checked = read_expected_hash(driver, &item.hash_path, &counterpart_names[index])
+        let checked = read_expected_hash(driver, &item.hash_path, &counterpart_names[index], algorithm)
             .and_then(|expected| {
                 item.expected_hash = Some(expected.clone());
                 let reader = driver
                     .open_read(&item.counterpart_path)
                     .map_err(|e| format!("Cannot read counterpart: {e}"))?;
-                let actual = hash_reader(reader, cancel, |count| {
+                let actual = hash_reader(algorithm, reader, cancel, |count| {
                     hashed = count;
                     bytes.store(processed_bytes.saturating_add(count), Ordering::SeqCst);
                     reporter.send_snapshot(
                         Some(item.counterpart_path.clone()),
-                        Some("Checking BLAKE3 hash".into()),
+                        Some(message.clone()),
                         size,
                         count,
                         false,
@@ -195,7 +194,7 @@ fn check_selection(
             item.counterpart_path.clone(),
             size,
             hashed,
-            Some("Checking BLAKE3 hashes".into()),
+            Some("Checking hashes".into()),
         );
     }
     send_result(tx, job_id, &result)?;
@@ -227,6 +226,7 @@ fn read_expected_hash(
     driver: &dyn VfsDriver,
     path: &str,
     counterpart_name: &str,
+    algorithm: HashAlgorithm,
 ) -> Result<String, String> {
     let mut reader = driver
         .open_read(path)
@@ -239,28 +239,84 @@ fn read_expected_hash(
     if body.len() as u64 > SIDECAR_LIMIT {
         return Err("Sidecar exceeds 64 KiB".into());
     }
-    parse_expected_hash(&body, counterpart_name)
+    parse_expected_hash(&body, counterpart_name, algorithm)
 }
 
-fn parse_expected_hash(body: &str, counterpart_name: &str) -> Result<String, String> {
+/// Parse one checksum record: a bare digest, a GNU `<digest>  <name>` /
+/// `<digest> *<name>` line, or a BSD `TAG (<name>) = <digest>` line. The
+/// algorithm comes from the sidecar extension; tags must agree with it.
+fn parse_expected_hash(
+    body: &str,
+    counterpart_name: &str,
+    algorithm: HashAlgorithm,
+) -> Result<String, String> {
+    let digest = |text: &str| -> Result<String, String> {
+        if text.len() == algorithm.hex_len() && text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            Ok(text.to_ascii_lowercase())
+        } else {
+            Err(format!(
+                "Expected a {}-digit {} digest",
+                algorithm.hex_len(),
+                algorithm.label()
+            ))
+        }
+    };
+    let check_name = |name: &str| -> Result<(), String> {
+        if name == counterpart_name {
+            Ok(())
+        } else {
+            Err("Sidecar filename does not match its counterpart".into())
+        }
+    };
     let trimmed = body.trim();
-    if trimmed.len() == 64 && trimmed.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Ok(trimmed.to_ascii_lowercase());
+    if !trimmed.is_empty() && trimmed.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return digest(trimmed);
     }
     let line = body.strip_suffix('\n').unwrap_or(body);
     let line = line.strip_suffix('\r').unwrap_or(line);
-    let hash = line
-        .get(..64)
-        .filter(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .ok_or_else(|| "Expected a 64-digit BLAKE3 digest".to_string())?;
-    let name = line
-        .get(64..)
-        .and_then(|rest| rest.strip_prefix("  "))
-        .ok_or_else(|| "Expected a digest followed by two spaces and the filename".to_string())?;
-    if name.contains(['\r', '\n']) || name != counterpart_name {
-        return Err("Sidecar filename does not match its counterpart".into());
+    if line.contains(['\r', '\n']) {
+        return Err("Expected a single checksum record".into());
     }
-    Ok(hash.to_ascii_lowercase())
+    let gnu = line.split_once(' ').and_then(|(hash, rest)| {
+        let name = rest.strip_prefix(' ').or_else(|| rest.strip_prefix('*'))?;
+        (!hash.is_empty() && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then_some((hash, name))
+    });
+    if let Some((hash, name)) = gnu {
+        let hash = digest(hash)?;
+        check_name(name)?;
+        return Ok(hash);
+    }
+    parse_tagged_record(line)
+        .ok_or_else(|| {
+            "Expected a digest followed by two spaces and the filename, or a tagged record"
+                .to_string()
+        })
+        .and_then(|(tag, name, hash)| {
+            if !algorithm.accepts_tag(tag) {
+                return Err(format!(
+                    "Sidecar tag {tag} does not match its {} extension",
+                    algorithm.label()
+                ));
+            }
+            let hash = digest(hash)?;
+            check_name(name)?;
+            Ok(hash)
+        })
+}
+
+/// Split `TAG (name) = digest` (coreutils/shasum `--tag`) or `TAG(name)= digest`
+/// (OpenSSL `dgst`). The name may itself contain parentheses.
+fn parse_tagged_record(line: &str) -> Option<(&str, &str, &str)> {
+    let (head, hash) = line.rsplit_once('=')?;
+    let hash = hash.trim_start_matches(' ');
+    let head = head.trim_end_matches(' ').strip_suffix(')')?;
+    let (tag, name) = head.split_once('(')?;
+    let tag = tag.trim_end_matches(' ');
+    if tag.is_empty() || !tag.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return None;
+    }
+    Some((tag, name, hash))
 }
 
 fn send_result(
@@ -297,15 +353,18 @@ fn format_report(result: &HashCheckBroResultSchema, timestamp: u64) -> String {
             .filter(|item| item.status == status)
             .count()
     };
-    let mut body = format!("fbro BLAKE3 hash check\nUTC timestamp (Unix milliseconds): {timestamp}\nPairs: {}\nMatches: {}\nMismatches: {}\nErrors: {}\nIgnored entries: {}\n",
+    let mut body = format!("fbro hash check\nUTC timestamp (Unix milliseconds): {timestamp}\nPairs: {}\nMatches: {}\nMismatches: {}\nErrors: {}\nIgnored entries: {}\n",
         result.items.len(), count(HashCheckStatus::Matched), count(HashCheckStatus::Mismatched), count(HashCheckStatus::Error), result.ignored_count);
     if result.items.is_empty() {
         body.push_str("\nNo matching file pairs.\n");
     }
     for item in &result.items {
         body.push_str(&format!(
-            "\n{:?}: {}\nSidecar: {}\n",
-            item.status, item.counterpart_path, item.hash_path
+            "\n{:?}: {}\nSidecar: {}\nAlgorithm: {}\n",
+            item.status,
+            item.counterpart_path,
+            item.hash_path,
+            item.algorithm.label()
         ));
         if let Some(hash) = &item.expected_hash {
             body.push_str(&format!("Expected: {hash}\n"));

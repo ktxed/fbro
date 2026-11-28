@@ -7,7 +7,10 @@ use std::sync::{
 use tokio::sync::{mpsc, watch};
 
 use crate::bro::BroInputItem;
-use crate::jobs::{hash::hash_reader, progress::ProgressReporter};
+use crate::jobs::{
+    hash::{hash_reader, HashAlgorithm},
+    progress::ProgressReporter,
+};
 use crate::vfs::{VfsDriver, VfsError, VfsKind};
 use crate::ws::protocol::{
     now, HashGenerateBroFileSchema, HashGenerateBroResultSchema, HashGenerateStatus, ServerMessage,
@@ -163,7 +166,7 @@ fn generate_selection(
                 .open_read(&item.source_path)
                 .map_err(|e| format!("Cannot read file: {e}"))
                 .and_then(|reader| {
-                    hash_reader(reader, cancel, |count| {
+                    hash_reader(HashAlgorithm::Blake3, reader, cancel, |count| {
                         hashed = count;
                         bytes.store(processed_bytes.saturating_add(count), Ordering::SeqCst);
                         reporter.send_snapshot(

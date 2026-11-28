@@ -8,6 +8,8 @@ import { expectModalFocus } from "./modal-focus.mjs";
 
 const BRO_ID = "builtin:check-hashes";
 const EMPTY_HASH = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+const EMPTY_MD5 = "d41d8cd98f00b204e9800998ecf8427e";
+const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 export async function runHashCheckFlow(browser, observer) {
   const root = backendPath("a", "src", `hash-check-${Date.now()}`);
@@ -21,9 +23,16 @@ export async function runHashCheckFlow(browser, observer) {
   write("malformed.b3", "invalid digest");
   write("orphan.b3", EMPTY_HASH);
   write("unrelated.txt", "unrelated");
+  // The extension picks the algorithm, case-insensitively and without guessing.
+  write("m.bin", "");
+  write("m.bin.md5", `${EMPTY_MD5}  m.bin\n`);
+  write("s.bin", "");
+  write("s.bin.SHA256", `SHA256 (s.bin) = ${EMPTY_SHA256}\n`);
+  write("bad.bin", "");
+  write("bad.bin.sha1", EMPTY_HASH);
   await goToPanelPath(browser, observer, "left", root);
   observer.sendIntent("SelectAll", "left");
-  await waitFor(() => observer.state.panels.left.selection.length === 8, { label: "hash-check mixed selection" });
+  await waitFor(() => observer.state.panels.left.selection.length === 14, { label: "hash-check mixed selection" });
 
   await openBro(browser);
   await browser.keys("Enter");
@@ -39,18 +48,28 @@ export async function runHashCheckFlow(browser, observer) {
     return dialog?.querySelector(".modal__header")?.textContent.includes("Completed")
       && dialog.querySelector('[data-testid="hash-check-saved"]');
   }), { label: "hash check completed and report saved" });
-  const statuses = await browser.execute(() => Array.from(document.querySelectorAll('[data-testid="hash-check-row"]'), (row) => row.getAttribute("data-status")));
-  assert.deepEqual(statuses.sort(), ["error", "matched", "mismatched"]);
-  assert.match(await (await browser.$('[data-testid="hash-check-summary"]')).getText(), /5 ignored/);
+  const rows = await browser.execute(() => Object.fromEntries(Array.from(document.querySelectorAll('[data-testid="hash-check-row"]'),
+    (row) => [row.querySelector(".hash-check__name").textContent, `${row.getAttribute("data-algorithm")}:${row.getAttribute("data-status")}`])));
+  assert.deepEqual(rows, {
+    "a.y": "blake3:matched",
+    "changed.bin": "blake3:mismatched",
+    "malformed": "blake3:error",
+    "m.bin": "md5:matched",
+    "s.bin": "sha256:matched",
+    "bad.bin": "sha1:error",
+  });
+  assert.match(await browser.execute(() => Array.from(document.querySelectorAll('[data-testid="hash-check-row"][data-status="error"] .hash-check__detail'), (node) => node.textContent).join("\n")), /40-digit SHA-1 digest/);
+  assert.match(await (await browser.$('[data-testid="hash-check-summary"]')).getText(), /8 ignored/);
   assert.equal(await browser.execute(() => document.querySelector('[data-testid="hash-check-dialog"] .modal__actions').querySelectorAll("button").length), 1);
   await expectModalFocus(browser, '[data-testid="hash-check-dialog"] [data-command-id="job.close"]', "hash results close focus");
   await waitFor(() => browser.execute(() => document.querySelector('[data-testid="transient-hint"]')?.textContent.includes("Saved hash check report")), { label: "saved report toast" });
   const reports = () => fs.readdirSync(hostPath(root)).filter((name) => name.startsWith("fbro-hash-check-"));
   assert.equal(reports().length, 1);
   const report = fs.readFileSync(hostPath(path.posix.join(root, reports()[0])), "utf8");
-  assert.match(report, /Matches: 1/);
+  assert.match(report, /Matches: 3/);
   assert.match(report, /Mismatches: 1/);
-  assert.match(report, /Errors: 1/);
+  assert.match(report, /Errors: 2/);
+  assert.match(report, /Algorithm: SHA-256/);
   await browser.keys("Enter");
   await expectPanelFocus(browser);
 

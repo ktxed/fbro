@@ -54,7 +54,7 @@ pub fn list_bro_catalog() -> Vec<BroCatalogEntry> {
         catalog_entry(
             "builtin:check-hashes",
             "Check hashes",
-            "Check local files against their .b3 BLAKE3 sidecars, with an optional saved report.",
+            "Check local files against .b3, .md5, .sha1 or .sha2 family checksum files, with an optional saved report.",
         ),
         catalog_entry(
             "builtin:compare-files",
