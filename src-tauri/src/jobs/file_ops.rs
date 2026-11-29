@@ -1715,7 +1715,9 @@ fn send_progress(
         current_file_bytes_total,
         current_file_bytes_copied,
         total_bytes_total: st.total_bytes_total,
-        total_bytes_copied: st.total_bytes_completed,
+        // Include the in-flight file so the overall counter (and the speed/ETA
+        // the frontend derives from it) advances while a file is copying.
+        total_bytes_copied: st.total_bytes_completed + current_file_bytes_copied,
         current_file_percent: None,
         overall_percent: None,
         skipped_files: st.skipped_count,
@@ -2565,6 +2567,62 @@ mod tests {
         assert!(copied);
         assert!(src_driver.failed.load(Ordering::SeqCst));
         assert_eq!(fs::read(dst).unwrap(), data);
+    }
+
+    #[test]
+    fn in_flight_progress_counts_current_file_bytes_in_total() {
+        // The frontend derives speed and ETA from `total_bytes_copied`, so it
+        // must advance while a file is copying, not only once it completes.
+        let dir = TestDir::new("in-flight-progress");
+        let src = dir.path.join("source.bin");
+        let dst = dir.path.join("dest.bin");
+        let data = bytes(256 * 1024 + 7);
+        fs::write(&src, &data).unwrap();
+        let already_done: u64 = 1000;
+        let total = already_done + data.len() as u64;
+
+        let driver = crate::vfs::local::LocalFsDriver;
+        let (tx, mut rx) = mpsc::channel(256);
+        let (_cancel_tx, cancel_rx) = watch::channel(false);
+        let (_pause_tx, pause_rx) = watch::channel(false);
+        let (_decision_tx, mut decision_rx) = mpsc::channel(1);
+        copy_file_with_progress(
+            "job-test",
+            &src.to_string_lossy(),
+            &dst.to_string_lossy(),
+            data.len() as u64,
+            &tx,
+            &cancel_rx,
+            &pause_rx,
+            2,
+            1,
+            total,
+            already_done,
+            &driver,
+            &driver,
+            &mut decision_rx,
+            &VerificationPolicy::Fail,
+            false,
+            false,
+            Arc::new(AtomicBool::new(false)),
+            false,
+            Arc::new(AtomicBool::new(false)),
+        )
+        .unwrap();
+
+        let mut in_flight = Vec::new();
+        while let Ok(message) = rx.try_recv() {
+            if let ServerMessage::JobEvent { progress: Some(progress), .. } = message {
+                if progress.current_file_bytes_copied > 0 {
+                    in_flight.push((progress.current_file_bytes_copied, progress.total_bytes_copied));
+                }
+            }
+        }
+        assert!(!in_flight.is_empty());
+        for (current, overall) in &in_flight {
+            assert_eq!(*overall, already_done + current);
+        }
+        assert_eq!(in_flight.last().unwrap().1, total);
     }
 
     #[test]
