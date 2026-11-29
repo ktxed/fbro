@@ -38,6 +38,7 @@ impl TempDir {
                 .map(|(name, kind)| self.input(name, kind))
                 .collect(),
             overwrite_existing: overwrite,
+            algorithm: HashAlgorithm::Blake3,
         }
     }
     fn names(&self) -> Vec<String> {
@@ -539,4 +540,97 @@ fn full_selection_is_processed_beyond_discovery_sample() {
         .items
         .iter()
         .all(|item| item.status == HashGenerateStatus::Created));
+}
+
+#[test]
+fn every_algorithm_writes_its_extension_and_round_trips_through_checker() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    for algorithm in HashAlgorithm::ALL {
+        let dir = TempDir::new();
+        dir.write("å file .bin", "sample");
+        dir.write("empty", "");
+        dir.write("old.md5", "d41d8cd98f00b204e9800998ecf8427e");
+        dir.write("old.SHA256", "ignored");
+        let inputs = [
+            ("å file .bin", "file"),
+            ("empty", "file"),
+            ("old.md5", "file"),
+            ("old.SHA256", "file"),
+        ];
+        let mut options = dir.options(&inputs, false, Arc::new(LocalFsDriver));
+        options.algorithm = algorithm;
+        let (result, cancelled) = run(options, &Arc::new(AtomicBool::new(false)));
+        assert!(!cancelled);
+        // Existing checksum files of any algorithm are inputs to ignore, not hash.
+        assert_eq!(result.ignored_count, 2, "{algorithm:?}");
+        let extension = algorithm.sidecar_extension();
+        assert_eq!(
+            result
+                .items
+                .iter()
+                .map(|item| (item.algorithm, item.status.clone()))
+                .collect::<Vec<_>>(),
+            vec![(algorithm, HashGenerateStatus::Created); 2]
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.0.join(format!("å file .bin.{extension}"))).unwrap(),
+            format!(
+                "{}  å file .bin\n",
+                crate::jobs::hash::hash_reader(
+                    algorithm,
+                    &b"sample"[..],
+                    &AtomicBool::new(false),
+                    |_| {}
+                )
+                .unwrap()
+            )
+        );
+        assert!(!dir.0.join(format!("old.md5.{extension}")).exists());
+
+        let (tx, mut rx) = mpsc::channel(128);
+        let (_, cancel_rx) = watch::channel(false);
+        runtime.block_on(crate::jobs::check_hashes::run_check_hashes(
+            "check".into(),
+            crate::jobs::check_hashes::HashCheckOptions {
+                driver: Arc::new(LocalFsDriver),
+                folder: dir.folder(),
+                inputs: ["å file .bin", "empty"]
+                    .iter()
+                    .map(|name| dir.input(&format!("{name}.{extension}"), "file"))
+                    .collect(),
+                save_result: false,
+            },
+            tx,
+            cancel_rx,
+        ));
+        let mut final_result = None;
+        while let Ok(message) = rx.try_recv() {
+            if let ServerMessage::HashCheckBroResult { result, .. } = message {
+                final_result = Some(result);
+            }
+        }
+        let checked = final_result.unwrap();
+        assert_eq!(checked.items.len(), 2, "{algorithm:?}");
+        assert!(checked
+            .items
+            .iter()
+            .all(|item| item.algorithm == algorithm && item.status == HashCheckStatus::Matched));
+    }
+}
+
+#[test]
+fn non_regular_destination_error_names_the_chosen_extension() {
+    let dir = TempDir::new();
+    dir.write("a", "data");
+    std::fs::create_dir(dir.0.join("a.sha512")).unwrap();
+    let mut options = dir.options(&[("a", "file")], true, Arc::new(LocalFsDriver));
+    options.algorithm = HashAlgorithm::Sha512;
+    let (result, _) = run(options, &Arc::new(AtomicBool::new(false)));
+    assert_eq!(result.items[0].status, HashGenerateStatus::Error);
+    assert_eq!(
+        result.items[0].error.as_deref(),
+        Some("The .sha512 destination is not a regular file")
+    );
 }

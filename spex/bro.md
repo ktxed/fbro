@@ -389,6 +389,30 @@ Field meanings:
 * `output`: first-class output-file declaration for `fp` bros
 * `params`: bro-declared launch params; on the wire this field is always present and is `[]` when the bro requires no extra params
 
+`BroParam.kind` is one of:
+
+* `int`: whole number, optionally bounded by `minValue` / `maxValue`
+* `password`: free text, redacted in the command journal
+* `bool`: checkbox; launch values are the strings `"true"` / `"false"`
+* `choice`: exactly one of the listed `choices` (`{ value, label }`, in display
+  order); the launch value is the chosen `value`, and the backend rejects any
+  other string. The launch form renders it as a radio group with a single Tab
+  stop: arrows and Home/End move the selection and Enter launches.
+
+```json
+{
+  "id": "algorithm",
+  "label": "Algorithm",
+  "kind": "choice",
+  "required": false,
+  "defaultValue": "blake3",
+  "choices": [
+    { "value": "blake3", "label": "BLAKE3" },
+    { "value": "sha256", "label": "SHA-256" }
+  ]
+}
+```
+
 ---
 
 ## 5. Discovery Model
@@ -944,22 +968,31 @@ Those are explicitly out of scope for v0.
 ### 7.3 Generate hashes
 
 `builtin:generate-hashes` is offered on local filesystem panels whenever the
-full backend selection (or explicit context-menu target) includes a regular
-file whose name does not end in the exact `.b3` suffix. Discovery does not rely
+full backend selection (or, with no selection, the cursor file or explicit
+context-menu target) includes a regular file that is not itself a checksum
+file (see the §7.2 extension table). Discovery does not rely
 on ranking samples. Its pre-bro score is 96; Check hashes remains first, and
 strong media/archive/duplicate fits retain their existing priority.
 
-The launch form exposes `overwriteExisting`, labelled **Overwrite existing**,
-as a boolean checkbox with the default `"false"`. Launch re-resolves the full
+The launch form first exposes `algorithm`, labelled **Algorithm**, as a
+`choice` parameter defaulting to `"blake3"`. It offers, in order, BLAKE3,
+SHA-256, SHA-512, SHA-384, SHA-224, SHA-1, and MD5; the default is not
+remembered between launches. It then exposes `overwriteExisting`, labelled
+**Overwrite existing**, as a boolean checkbox with the default `"false"`. Launch re-resolves the full
 selection and rejects a changed source or invocation folder. The tracked
 `hash-generate-bro` job revalidates regular files using a fresh VFS listing;
-folders, symlinks, and `.b3` files are ignored and counted. There is no recursion
+folders, symlinks, and checksum files of any recognised extension are ignored
+and counted. There is no recursion
 or remote/archive/search/global-selection support in v1.
 
-Files are streamed sequentially through the shared bounded-memory BLAKE3
-worker. Each `a.y` produces its sibling `a.y.b3`, containing
-`<64-digit lowercase digest>  <exact basename>\n`. Names containing CR/LF use a
-bare digest line, which Check hashes also accepts. No separate summary report
+Files are streamed sequentially through the shared bounded-memory hashing
+worker using the chosen algorithm. Each `a.y` produces its sibling
+`a.y.<ext>`, where `<ext>` is `b3`, `md5`, `sha1`, `sha224`, `sha256`, `sha384`,
+or `sha512`, containing `<lowercase digest>  <exact basename>\n` (the
+`b3sum`/`sha256sum` layout). Names containing CR/LF use a bare digest line,
+which Check hashes also accepts. Overwrite and skip decisions apply to the
+chosen extension only; sidecars of other algorithms are left alone.
+Copy verification's own `.b3` sidecar is unrelated and stays BLAKE3. No separate summary report
 is written.
 
 Existing destinations are skipped without reading the source unless overwrite
@@ -973,7 +1006,8 @@ Completed sidecars are retained when a later file is cancelled. Each committed
 sidecar is recorded as a `hash-generate` journal mutation.
 
 Reliable result messages expose `pending`, `hashing`, `created`, `replaced`,
-`skipped`, `error`, and `cancelled` rows. Individual errors do not stop later
+`skipped`, `error`, and `cancelled` rows, each naming its algorithm; progress
+reads “Generating SHA-256 hash”. Individual errors do not stop later
 files. The resizable results modal shows current-file and overall byte progress,
 per-file outcomes, and counts. **Close** is its only action; Close/Enter/Escape
 background a running job without cancelling. Jobs supports reopening and

@@ -1,30 +1,38 @@
 ---
 title: Hashes
-description: Create BLAKE3 checksum files and verify files against BLAKE3, MD5 or SHA checksums.
+description: Create and verify BLAKE3, SHA and MD5 checksum files.
 ---
 
 import Shortcut from "../../../components/Shortcut.astro";
 import Screenshot from "../../../components/Screenshot.astro";
 
-fbro can write a **BLAKE3** checksum next to each file and later check that the
-file still matches it, for example after copying to a backup disk. The checksum
-for `photo.jpg` is stored in `photo.jpg.b3`. **Check hashes** also accepts the
-MD5 and SHA checksum files that downloads often come with, such as
-`archive.zip.sha256`. Checksum files are text, so the inline **Edit** choice
-opens them in an [editor tab](../../viewing/editor/#editor-tabs).
+fbro can write a checksum next to each file and later check that the file still
+matches it, for example after copying to a backup disk. By default the checksum
+is **BLAKE3**: the one for `photo.jpg` is stored in `photo.jpg.b3`. You can pick
+SHA-256 and the other [supported algorithms](#checksum-files) instead, and
+**Check hashes** also accepts the MD5 and SHA checksum files that downloads
+often come with, such as `archive.zip.sha256`. Checksum files are text, so the
+inline **Edit** choice opens them in an
+[editor tab](../../viewing/editor/#editor-tabs).
 
 Both bros work on the files in the current folder of a local disk. They don't
 go into subfolders.
 
 ## Generate hashes
 
-1. Select the files.
+1. Select the files, or put the cursor on a single file.
 2. Press <Shortcut id="panel.pass_to_bro" /> and choose **Generate hashes**.
-3. Turn on **Overwrite existing** to replace `.b3` files that already exist;
-   otherwise those files are skipped. Choose **Launch**.
+3. Pick an **Algorithm** with the arrow keys. **BLAKE3** is selected each time;
+   SHA-256 is the common choice for sharing with other people. MD5 and SHA-1
+   are only there for tools that need them; they no longer protect against
+   deliberate tampering.
+4. Turn on **Overwrite existing** to replace checksum files of that algorithm
+   that already exist; otherwise those files are skipped. Choose **Launch**, or
+   press <kbd>Enter</kbd>.
 
+Each file gets a sibling named after the algorithm, such as `photo.jpg.sha256`.
 The results list each file as created, replaced, skipped or failed. Folders,
-links and `.b3` files in the selection are ignored. **Close** (or
+links and checksum files in the selection are ignored. **Close** (or
 <kbd>Enter</kbd> / <kbd>Escape</kbd>) hides the results while the job carries on.
 
 <Screenshot name="hash-results" alt="The Generate hashes results listing each photo as Created" />
@@ -74,5 +82,6 @@ A wrong number of digits, a tag for another algorithm or a different file name
 is reported as an error rather than guessed around. Lists that cover several
 files, such as `SHA256SUMS`, are not checked.
 
-**Generate hashes** always writes BLAKE3 `.b3` files in the `b3sum` layout, so
-you can verify fbro's checksums with other tools and the other way round.
+**Generate hashes** writes the `<hex digits>  <file name>` layout, so you can
+verify fbro's checksums with `b3sum -c`, `sha256sum -c` and similar tools, and
+the other way round.

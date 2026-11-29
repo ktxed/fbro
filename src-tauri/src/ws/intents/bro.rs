@@ -699,6 +699,18 @@ async fn list_bros_for_request(scope: &Value, args: &Value, ctx: &mut IntentCont
                     default_value: input.default_value.clone(),
                     min_value: input.min_value,
                     max_value: input.max_value,
+                    choices: match &input.kind {
+                        BroLaunchInputKind::Choice(choices) => Some(
+                            choices
+                                .iter()
+                                .map(|choice| crate::ws::protocol::BroParamChoiceSchema {
+                                    value: choice.value.clone(),
+                                    label: choice.label.clone(),
+                                })
+                                .collect(),
+                        ),
+                        _ => None,
+                    },
                 })
                 .collect(),
         })
@@ -1168,7 +1180,9 @@ fn journal_resolved_bro_launch(
             request.params.get(&declared.id).map(|value| {
                 let value = match declared.kind {
                     BroLaunchInputKind::Password => "<redacted>".to_string(),
-                    BroLaunchInputKind::Int | BroLaunchInputKind::Bool => value.clone(),
+                    BroLaunchInputKind::Int
+                    | BroLaunchInputKind::Bool
+                    | BroLaunchInputKind::Choice(_) => value.clone(),
                 };
                 (declared.id.clone(), Value::String(value))
             })
@@ -1474,6 +1488,7 @@ async fn launch_hash_bro(
 ) -> Result<(), String> {
     use crate::jobs::check_hashes::{run_check_hashes, HashCheckOptions};
     use crate::jobs::generate_hashes::{run_generate_hashes, HashGenerateOptions};
+    use crate::jobs::hash::HashAlgorithm;
     use crate::jobs::{HashCheckBroJobMeta, HashGenerateBroJobMeta};
     let generate = matches!(bro.launch, LaunchRecipe::BuiltInGenerateHashes);
     let title = if generate {
@@ -1601,6 +1616,12 @@ async fn launch_hash_bro(
                     .params
                     .get("overwriteExisting")
                     .is_some_and(|value| value.trim() == "true"),
+                // Validated against the declared choices; absent means the default.
+                algorithm: parsed
+                    .params
+                    .get("algorithm")
+                    .and_then(|value| HashAlgorithm::from_id(value.trim()))
+                    .unwrap_or(HashAlgorithm::Blake3),
             },
             crate::notifications::worker_feedback_sender(ctx.state.clone(), ctx.tx.clone()),
             cancel_rx,
@@ -1638,14 +1659,14 @@ fn has_selected_checksum_sidecar(panel: &crate::state::Panel, target_path: Optio
     )
 }
 
-/// Generate hashes accepts any regular file except fbro's own `.b3` output.
+/// Generate hashes accepts any regular file that is not itself a checksum file.
 fn has_selected_hash_source(panel: &crate::state::Panel, target_path: Option<&str>) -> bool {
     selection_has_file(
         &panel.entries,
         panel.cursor,
         &panel.selection,
         target_path,
-        |name| !name.ends_with(".b3"),
+        |name| !is_checksum_sidecar_name(name),
     )
 }
 
@@ -2026,7 +2047,7 @@ fn validate_bro_params(bro: &ResolvedBro, params: &HashMap<String, String>) -> R
         if value.is_empty() {
             continue;
         }
-        match param.kind {
+        match &param.kind {
             BroLaunchInputKind::Int => {
                 let parsed = value
                     .parse::<i32>()
@@ -2046,6 +2067,11 @@ fn validate_bro_params(bro: &ResolvedBro, params: &HashMap<String, String>) -> R
             BroLaunchInputKind::Bool => {
                 if !matches!(value, "true" | "false") {
                     return Err(format!("{} must be true or false.", param.label));
+                }
+            }
+            BroLaunchInputKind::Choice(choices) => {
+                if !choices.iter().any(|choice| choice.value == value) {
+                    return Err(format!("{} is not one of the offered choices.", param.label));
                 }
             }
         }
@@ -2294,6 +2320,22 @@ mod tests {
             &std::collections::HashMap::from([("overwriteExisting".into(), "yes".into())])
         )
         .is_err());
+        for value in ["blake3", "md5", "sha1", "sha224", "sha256", "sha384", "sha512"] {
+            assert!(super::validate_bro_params(
+                &bro,
+                &std::collections::HashMap::from([("algorithm".into(), value.into())])
+            )
+            .is_ok());
+        }
+        for value in ["SHA256", "sha3", "crc32"] {
+            assert_eq!(
+                super::validate_bro_params(
+                    &bro,
+                    &std::collections::HashMap::from([("algorithm".into(), value.into())])
+                ),
+                Err("Algorithm is not one of the offered choices.".into())
+            );
+        }
     }
 
     fn entry(name: &str, kind: &str) -> crate::ws::protocol::EntrySchema {
@@ -2338,6 +2380,14 @@ mod tests {
         assert!(!offered(0, &[0, 2, 3], None));
         assert!(!offered(2, &[], None));
         assert!(!offered(1, &[], Some("/f/notes.sha")));
+        // Generate hashes needs at least one file that is not a checksum file.
+        let generate = |selection: &[usize]| {
+            super::selection_has_file(&entries, 0, selection, None, |name| {
+                !super::is_checksum_sidecar_name(name)
+            })
+        };
+        assert!(generate(&[1, 3]));
+        assert!(!generate(&[1, 2]));
     }
 
     #[test]

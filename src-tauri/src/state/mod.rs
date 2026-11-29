@@ -1860,6 +1860,7 @@ mod tests {
         let row = |name: &str, status| HashGenerateBroFileSchema {
             source_path: name.into(),
             hash_path: format!("{name}.b3"),
+            algorithm: crate::ws::protocol::HashAlgorithm::Blake3,
             status,
             hash: None,
             error: None,

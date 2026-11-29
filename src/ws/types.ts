@@ -522,14 +522,21 @@ export interface BroOutputItem {
   defaultValue?: string;
 }
 
+export interface BroParamChoice {
+  value: string;
+  label: string;
+}
+
 export interface BroParamItem {
   id: string;
   label: string;
-  kind: "int" | "password" | "bool";
+  kind: "int" | "password" | "bool" | "choice";
   required: boolean;
   defaultValue?: string;
   minValue?: number;
   maxValue?: number;
+  /** Present only for `kind: "choice"`, in display order. */
+  choices?: BroParamChoice[];
 }
 
 export interface BroPreItem {
@@ -625,6 +632,7 @@ export interface SyncBroResultMessage {
 export interface HashGenerateBroFile {
   sourcePath: string;
   hashPath: string;
+  algorithm: HashAlgorithm;
   status: "pending" | "hashing" | "created" | "replaced" | "skipped" | "error" | "cancelled";
   hash: string | null;
   error: string | null;

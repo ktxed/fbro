@@ -8,6 +8,8 @@ import { expectModalFocus } from "./modal-focus.mjs";
 
 const BRO_ID = "builtin:generate-hashes";
 const EMPTY_HASH = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
+const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+const ALGORITHM_FOCUS = (value) => `[data-testid="bro-param-algorithm"] [role="radio"][aria-checked="true"][data-choice-value="${value}"]`;
 
 export async function runHashGenerateFlow(browser, observer) {
   const root = backendPath("a", "src", `hash-generate-${Date.now()}`);
@@ -46,6 +48,30 @@ export async function runHashGenerateFlow(browser, observer) {
   await browser.keys("Enter"); await browser.keys("Tab"); await browser.keys("Enter");
   await waitFor(() => browser.execute(() => document.querySelector('[data-testid="hash-check-dialog"] .modal__header')?.textContent.includes("Completed")), { label: "generated hashes round trip" });
   assert.deepEqual((await browser.execute(() => Array.from(document.querySelectorAll('[data-testid="hash-check-row"]'), (row) => row.getAttribute("data-status")))).sort(), ["matched", "matched", "matched"]);
+  await browser.keys("Escape"); await panelFocus(browser);
+
+  // The algorithm group is one Tab stop: arrows pick, Enter launches from the group itself.
+  await selectNames(observer, ["a.y"]);
+  await openBro(browser); await browser.keys("Enter");
+  await expectModalFocus(browser, ALGORITHM_FOCUS("blake3"), "algorithm defaults to BLAKE3");
+  await browser.keys("ArrowRight");
+  await expectModalFocus(browser, ALGORITHM_FOCUS("sha256"), "ArrowRight picks SHA-256");
+  await browser.keys("End");
+  await expectModalFocus(browser, ALGORITHM_FOCUS("md5"), "End picks the last algorithm");
+  await browser.keys("Home"); await browser.keys("ArrowDown");
+  await expectModalFocus(browser, ALGORITHM_FOCUS("sha256"), "Home then ArrowDown picks SHA-256");
+  await browser.keys("Enter"); await completed(browser);
+  assert.deepEqual(await browser.execute(() => Array.from(document.querySelectorAll('[data-testid="hash-generate-row"]'),
+    (row) => `${row.getAttribute("data-algorithm")}:${row.getAttribute("data-status")}`)), ["sha256:created"]);
+  assert.equal(fs.readFileSync(hostPath(path.posix.join(root, "a.y.sha256")), "utf8"), `${EMPTY_SHA256}  a.y\n`);
+  await browser.keys("Escape"); await panelFocus(browser);
+  await waitFor(() => observer.state.panels.left.entries.some((entry) => entry.name === "a.y.sha256"), { label: "SHA-256 file appears in panel" });
+  await selectNames(observer, ["a.y.sha256"]);
+  await openBro(browser, "builtin:check-hashes");
+  await browser.keys("Enter"); await browser.keys("Tab"); await browser.keys("Enter");
+  await waitFor(() => browser.execute(() => document.querySelector('[data-testid="hash-check-dialog"] .modal__header')?.textContent.includes("Completed")), { label: "SHA-256 round trip" });
+  assert.deepEqual(await browser.execute(() => Array.from(document.querySelectorAll('[data-testid="hash-check-row"]'),
+    (row) => `${row.getAttribute("data-algorithm")}:${row.getAttribute("data-status")}`)), ["sha256:matched"]);
   await browser.keys("Escape"); await panelFocus(browser);
 
   // Eligibility checks the complete selection even when a ranking sample misses the only input.
@@ -99,6 +125,9 @@ async function openBro(browser, broId = BRO_ID) {
 }
 async function launch(browser, overwrite) {
   await openBro(browser); await browser.keys("Enter");
+  // The default is not remembered: every launch starts on BLAKE3.
+  await expectModalFocus(browser, ALGORITHM_FOCUS("blake3"), "algorithm group focus");
+  await browser.keys("Tab");
   await expectModalFocus(browser, '[data-testid="bro-param-overwriteExisting"]', "overwrite checkbox focus");
   assert.equal(await (await browser.$('[data-testid="bro-param-overwriteExisting"]')).isSelected(), false);
   if (overwrite) await browser.keys("Space");

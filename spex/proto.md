@@ -1128,14 +1128,18 @@ metadata retains the complete result and report outcome. See `bro.md` §7.2.
 ### Generate hashes Bro messages
 
 `LaunchBro` with `broId: "builtin:generate-hashes"` accepts
-`params.overwriteExisting` as the string `"true"` or `"false"` (default false).
-Discovery emits the usual bool parameter. `JobStarted` uses kind
+`params.algorithm` as one of `blake3` (default), `sha256`, `sha512`, `sha384`,
+`sha224`, `sha1`, or `md5`, and `params.overwriteExisting` as the string
+`"true"` or `"false"` (default false). Discovery emits a `choice` parameter
+(`BroParam.choices: [{ value, label }]`) followed by the usual bool parameter;
+an unknown algorithm fails validation like any other invalid parameter. `JobStarted` uses kind
 `"hash-generate-bro"`, opType `"Generate hashes"`, and the launch requestId.
 
 - `HashGenerateBroResult { timestamp, jobId, result }` carries the initial/final
   full snapshot: `{ ignoredCount, items }`.
 - `HashGenerateBroFileResult { timestamp, jobId, item }` updates a row by hashPath.
-- Each item contains `{ sourcePath, hashPath, status, hash, error }`; hash/error
+- Each item contains `{ sourcePath, hashPath, algorithm, status, hash, error }`;
+  `algorithm` uses the Check hashes values; hash/error
   are nullable and status is `pending | hashing | created | replaced | skipped |
   error | cancelled`.
 

@@ -29,6 +29,42 @@ const SIDECAR_EXTENSIONS: &[(&str, HashAlgorithm)] = &[
 ];
 
 impl HashAlgorithm {
+    /// Every algorithm, in the order Generate hashes offers them.
+    pub(crate) const ALL: [HashAlgorithm; 7] = [
+        HashAlgorithm::Blake3,
+        HashAlgorithm::Sha256,
+        HashAlgorithm::Sha512,
+        HashAlgorithm::Sha384,
+        HashAlgorithm::Sha224,
+        HashAlgorithm::Sha1,
+        HashAlgorithm::Md5,
+    ];
+
+    /// Wire id, identical to the serde name (`"sha256"`).
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Blake3 => "blake3",
+            Self::Md5 => "md5",
+            Self::Sha1 => "sha1",
+            Self::Sha224 => "sha224",
+            Self::Sha256 => "sha256",
+            Self::Sha384 => "sha384",
+            Self::Sha512 => "sha512",
+        }
+    }
+
+    pub(crate) fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|algorithm| algorithm.id() == id)
+    }
+
+    /// Extension Generate hashes writes (`a.zip` → `a.zip.sha256`).
+    pub(crate) fn sidecar_extension(self) -> &'static str {
+        match self {
+            Self::Blake3 => "b3",
+            other => other.id(),
+        }
+    }
+
     /// Number of lowercase hexadecimal digits in a digest.
     pub(crate) fn hex_len(self) -> usize {
         match self {
@@ -251,6 +287,24 @@ mod tests {
         ] {
             assert!(sidecar_algorithm(name).is_none(), "{name}");
         }
+    }
+
+    #[test]
+    fn generated_extensions_and_wire_ids_round_trip() {
+        assert_eq!(HashAlgorithm::ALL[0], HashAlgorithm::Blake3);
+        for algorithm in ALL {
+            assert!(HashAlgorithm::ALL.contains(&algorithm));
+            assert_eq!(HashAlgorithm::from_id(algorithm.id()), Some(algorithm));
+            assert_eq!(
+                serde_json::to_value(algorithm).unwrap(),
+                serde_json::Value::String(algorithm.id().into())
+            );
+            let name = format!("a.zip.{}", algorithm.sidecar_extension());
+            assert_eq!(sidecar_algorithm(&name), Some((algorithm, "a.zip")));
+        }
+        assert_eq!(HashAlgorithm::Blake3.sidecar_extension(), "b3");
+        assert_eq!(HashAlgorithm::from_id("SHA256"), None);
+        assert_eq!(HashAlgorithm::from_id("sha3"), None);
     }
 
     #[test]

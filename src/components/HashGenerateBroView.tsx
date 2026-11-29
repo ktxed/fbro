@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { IconCheck, IconClock, IconLoader2, IconPlayerStop, IconPlayerSkipForward, IconX } from "@tabler/icons-react";
 import type { HashGenerateBroFile, Job } from "../ws/types";
+import { hashAlgorithmLabel } from "../utils/hashAlgorithm";
 import type { WsClient } from "../ws/client";
 import { HashBroProgressBar } from "./HashBroProgressBar";
 import { ModalLayer } from "./ModalStack";
@@ -55,10 +56,11 @@ export function HashGenerateBroView({ job, client, onClose }: { job: Job; client
                 : item.status === "hashing" ? "checking" : item.status;
               return (
                 <div key={item.hashPath} ref={item.status === "hashing" ? currentRow : undefined}
-                  className={`hash-check__row hash-check__row--${colorStatus}`} data-testid="hash-generate-row" data-status={item.status}>
+                  className={`hash-check__row hash-check__row--${colorStatus}`} data-testid="hash-generate-row" data-status={item.status} data-algorithm={item.algorithm}>
                   <div className="hash-check__row-line">
                     <Icon size={16} aria-hidden />
-                    <span className="hash-check__name" title={item.sourcePath}>{item.sourcePath.split(/[/\\]/).pop()}</span>
+                    <span className="hash-check__name" title={item.hashPath}>{item.sourcePath.split(/[/\\]/).pop()}</span>
+                    <span className="hash-check__algo">{hashAlgorithmLabel[item.algorithm]}</span>
                     <span className="hash-check__status">{statusLabel[item.status]}</span>
                   </div>
                   {item.error && <p className="hash-check__detail">{item.error}</p>}

@@ -950,6 +950,7 @@ mod tests {
                     .map(|status| HashGenerateBroFileSchema {
                         source_path: "file".into(),
                         hash_path: "file.b3".into(),
+                        algorithm: crate::ws::protocol::HashAlgorithm::Blake3,
                         status,
                         hash: None,
                         error: None,

@@ -4055,6 +4055,42 @@ textarea,
   accent-color: var(--accent);
 }
 
+/* Choice params (e.g. hash algorithm): one Tab stop, arrows move the check. */
+.bro-modal__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bro-modal__choice {
+  appearance: none;
+  font: inherit;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-input);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.bro-modal__choice:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.bro-modal__choice[aria-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-on-accent);
+}
+
+/* The global focus ring is suppressed; mark the focused group explicitly. */
+.bro-modal__choices:focus-within .bro-modal__choice[aria-checked="true"] {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 1px var(--border-focus);
+}
+
 .hash-check__folder,
 .hash-check__saved {
   overflow-wrap: anywhere;

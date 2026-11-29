@@ -9,7 +9,7 @@ import type { BroParamItem } from "../ws/types";
 import { InputHistoryDropdown } from "./InputHistoryDropdown";
 import { ResizableModal } from "./ResizableModal";
 import { ModalLayer } from "./ModalStack";
-import { isNativeActivationTarget } from "./modalKeyboard";
+import { isNativeActivationTarget, rovingIndexForKey } from "./modalKeyboard";
 
 interface BroModalProps {
   client: WsClient;
@@ -457,6 +457,20 @@ export function BroModal({ client, bro }: BroModalProps) {
               {selectedBroParams(activeFormBro).map((input, index) => {
                 const value = selectedInputValues[input.id] ?? "";
                 const isFirstField = !activeFormBro.output && index === 0;
+                if (input.kind === "choice") {
+                  const labelId = `bro-param-label-${input.id}`;
+                  return (
+                    <div className="modal__rename-row" key={`${activeFormBro.id}:${input.id}`}>
+                      <span className="modal__rename-label" id={labelId}>{input.label}:</span>
+                      <BroChoiceField
+                        input={input} value={value} labelId={labelId}
+                        inputRef={isFirstField ? firstFieldRef : undefined}
+                        onChange={(nextValue) => setParams((current) => ({ ...current, [`${activeFormBro.id}:${input.id}`]: nextValue }))}
+                        onSubmit={launchSelected}
+                      />
+                    </div>
+                  );
+                }
                 if (input.kind === "bool") {
                   return (
                     <label className="bro-modal__fedup-checkbox" key={`${activeFormBro.id}:${input.id}`}>
@@ -603,6 +617,63 @@ function FedupPatternField({
           onClose={history.close}
         />
       )}
+    </div>
+  );
+}
+
+/** A single-tab-stop radio group: arrows/Home/End pick, Enter launches. */
+function BroChoiceField({ input, value, labelId, inputRef, onChange, onSubmit }: {
+  input: BroParamItem;
+  value: string;
+  labelId: string;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const choices = input.choices ?? [];
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const current = Math.max(0, choices.findIndex((choice) => choice.value === value));
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented) return;
+    const next = rovingIndexForKey(e.key, current, choices.length, "horizontal")
+      ?? rovingIndexForKey(e.key, current, choices.length, "vertical");
+    if (next !== null) {
+      e.preventDefault();
+      e.stopPropagation();
+      onChange(choices[next].value);
+      buttons.current[next]?.focus();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      e.stopPropagation();
+      onSubmit();
+    }
+  };
+  return (
+    <div className="bro-modal__choices" role="radiogroup" aria-labelledby={labelId}
+      data-testid={`bro-param-${input.id}`} onKeyDown={onKeyDown}>
+      {choices.map((choice, index) => (
+        <button
+          key={choice.value}
+          ref={(node) => {
+            buttons.current[index] = node;
+            // The modal focuses its first field through this ref.
+            if (index === current && inputRef) {
+              (inputRef as unknown as React.MutableRefObject<HTMLElement | null>).current = node;
+            }
+          }}
+          type="button"
+          role="radio"
+          aria-checked={index === current}
+          tabIndex={index === current ? 0 : -1}
+          className="bro-modal__choice"
+          data-choice-value={choice.value}
+          onClick={() => onChange(choice.value)}
+        >
+          {choice.label}
+        </button>
+      ))}
     </div>
   );
 }

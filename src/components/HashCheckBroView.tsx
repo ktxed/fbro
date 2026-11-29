@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { HashBroProgressBar } from "./HashBroProgressBar";
 import { IconCheck, IconClock, IconLoader2, IconPlayerStop, IconX } from "@tabler/icons-react";
-import type { HashAlgorithm, HashCheckBroFile, Job } from "../ws/types";
+import type { HashCheckBroFile, Job } from "../ws/types";
+import { hashAlgorithmLabel } from "../utils/hashAlgorithm";
 import type { WsClient } from "../ws/client";
 import { ModalLayer } from "./ModalStack";
 import { ResizableModal } from "./ResizableModal";
@@ -10,11 +11,6 @@ import { isNativeActivationTarget } from "./modalKeyboard";
 const statusLabel: Record<HashCheckBroFile["status"], string> = {
   pending: "Pending", checking: "Checking…", matched: "Matches",
   mismatched: "Mismatch", error: "Error", cancelled: "Cancelled",
-};
-
-const algorithmLabel: Record<HashAlgorithm, string> = {
-  blake3: "BLAKE3", md5: "MD5", sha1: "SHA-1", sha224: "SHA-224",
-  sha256: "SHA-256", sha384: "SHA-384", sha512: "SHA-512",
 };
 
 
@@ -69,7 +65,7 @@ export function HashCheckBroView({ job, client, onClose }: { job: Job; client: W
                   <div className="hash-check__row-line">
                     <Icon size={16} aria-hidden />
                     <span className="hash-check__name" title={item.counterpartPath}>{item.counterpartPath.split(/[/\\]/).pop()}</span>
-                    <span className="hash-check__algo">{algorithmLabel[item.algorithm]}</span>
+                    <span className="hash-check__algo">{hashAlgorithmLabel[item.algorithm]}</span>
                     <span className="hash-check__status">{statusLabel[item.status]}</span>
                   </div>
                   {item.error && <p className="hash-check__detail">{item.error}</p>}

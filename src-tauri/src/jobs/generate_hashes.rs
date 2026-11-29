@@ -8,7 +8,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::bro::BroInputItem;
 use crate::jobs::{
-    hash::{hash_reader, HashAlgorithm},
+    hash::{hash_reader, sidecar_algorithm, HashAlgorithm},
     progress::ProgressReporter,
 };
 use crate::vfs::{VfsDriver, VfsError, VfsKind};
@@ -22,6 +22,7 @@ pub struct HashGenerateOptions {
     pub folder: String,
     pub inputs: Vec<BroInputItem>,
     pub overwrite_existing: bool,
+    pub algorithm: HashAlgorithm,
 }
 
 pub async fn run_generate_hashes(
@@ -95,21 +96,26 @@ fn generate_selection(
     let mut result = HashGenerateBroResultSchema::default();
     let mut sizes = Vec::new();
     let mut names = Vec::new();
+    let algorithm = options.algorithm;
+    let extension = algorithm.sidecar_extension();
     for input in &options.inputs {
+        // Checksum files of any algorithm are never hashed themselves.
         let Some(entry) = entries.get(input.name.as_str()).filter(|entry| {
-            entry.kind == VfsKind::File && input.kind == "file" && !input.name.ends_with(".b3")
+            entry.kind == VfsKind::File
+                && input.kind == "file"
+                && sidecar_algorithm(&input.name).is_none()
         }) else {
             result.ignored_count += 1;
             continue;
         };
-        let hash_name = format!("{}.b3", input.name);
+        let hash_name = format!("{}.{extension}", input.name);
         let existing = entries.get(hash_name.as_str());
         let (status, error) = if existing.is_some() && !options.overwrite_existing {
             (HashGenerateStatus::Skipped, None)
         } else if existing.is_some_and(|entry| entry.kind != VfsKind::File) {
             (
                 HashGenerateStatus::Error,
-                Some("The .b3 destination is not a regular file".into()),
+                Some(format!("The .{extension} destination is not a regular file")),
             )
         } else {
             (HashGenerateStatus::Pending, None)
@@ -123,6 +129,7 @@ fn generate_selection(
         result.items.push(HashGenerateBroFileSchema {
             source_path: driver.resolve_child(&options.folder, &input.name),
             hash_path: driver.resolve_child(&options.folder, &hash_name),
+            algorithm,
             status,
             hash: None,
             error,
@@ -155,9 +162,10 @@ fn generate_selection(
             }
             item.status = HashGenerateStatus::Hashing;
             send_item(tx, job_id, item)?;
+            let message = format!("Generating {} hash", algorithm.label());
             reporter.send_snapshot(
                 Some(item.source_path.clone()),
-                Some("Generating BLAKE3 hash".into()),
+                Some(message.clone()),
                 size,
                 0,
                 false,
@@ -166,12 +174,12 @@ fn generate_selection(
                 .open_read(&item.source_path)
                 .map_err(|e| format!("Cannot read file: {e}"))
                 .and_then(|reader| {
-                    hash_reader(HashAlgorithm::Blake3, reader, cancel, |count| {
+                    hash_reader(algorithm, reader, cancel, |count| {
                         hashed = count;
                         bytes.store(processed_bytes.saturating_add(count), Ordering::SeqCst);
                         reporter.send_snapshot(
                             Some(item.source_path.clone()),
-                            Some("Generating BLAKE3 hash".into()),
+                            Some(message.clone()),
                             size,
                             count,
                             false,
@@ -222,7 +230,7 @@ fn generate_selection(
             item.source_path.clone(),
             size,
             hashed,
-            Some("Generating BLAKE3 hashes".into()),
+            Some(format!("Generating {} hashes", algorithm.label())),
         );
     }
     send_result(tx, job_id, &result)?;

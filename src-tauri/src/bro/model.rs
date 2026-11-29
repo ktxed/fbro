@@ -44,6 +44,8 @@ pub enum BroLaunchInputKind {
     Int,
     Password,
     Bool,
+    /// One value from a fixed list; the wire value is the choice `value`.
+    Choice(Vec<BroParamChoice>),
 }
 
 impl BroLaunchInputKind {
@@ -52,8 +54,15 @@ impl BroLaunchInputKind {
             Self::Int => "int",
             Self::Password => "password",
             Self::Bool => "bool",
+            Self::Choice(_) => "choice",
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BroParamChoice {
+    pub value: String,
+    pub label: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

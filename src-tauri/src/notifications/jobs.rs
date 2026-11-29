@@ -464,6 +464,7 @@ mod tests {
                 items: vec![HashGenerateBroFileSchema {
                     source_path: "file".into(),
                     hash_path: "file.b3".into(),
+                    algorithm: crate::ws::protocol::HashAlgorithm::Blake3,
                     status: HashGenerateStatus::Error,
                     hash: None,
                     error: Some("permission denied".into()),

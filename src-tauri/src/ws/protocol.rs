@@ -1197,6 +1197,15 @@ pub struct BroParamSchema {
     pub min_value: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_value: Option<i32>,
+    /// Present only for `kind: "choice"`, in display order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<Vec<BroParamChoiceSchema>>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct BroParamChoiceSchema {
+    pub value: String,
+    pub label: String,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -1392,6 +1401,7 @@ pub struct SyncBroResultSchema {
 pub struct HashGenerateBroFileSchema {
     pub source_path: String,
     pub hash_path: String,
+    pub algorithm: HashAlgorithm,
     pub status: HashGenerateStatus,
     pub hash: Option<String>,
     pub error: Option<String>,
