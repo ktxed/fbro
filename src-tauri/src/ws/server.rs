@@ -219,7 +219,7 @@ async fn handle_connection(
     } else {
         // Non-GUI clients (viewers) don't get the full snapshot but still need
         // display settings so they render consistently with the main window.
-        let (font_size, color_scheme, active_color_scheme, color_schemes, enable_heic2any) = {
+        let (font_size, color_scheme, active_color_scheme, color_schemes, enable_heic2any, diff_view_mode) = {
             let state_guard = state.lock().await;
             (
                 state_guard.font_size,
@@ -227,6 +227,7 @@ async fn handle_connection(
                 state_guard.active_color_scheme(),
                 state_guard.color_schemes.to_wire(&crate::themes::themes_dir()),
                 state_guard.settings.general.enable_heic2any,
+                state_guard.settings.general.diff_view_mode,
             )
         };
         let _ = send_msg(
@@ -243,6 +244,7 @@ async fn handle_connection(
                         "activeColorScheme": active_color_scheme,
                         "colorSchemes": color_schemes,
                         "enableHeic2any": enable_heic2any,
+                        "diffViewMode": diff_view_mode.as_str(),
                     },
                 }),
             },

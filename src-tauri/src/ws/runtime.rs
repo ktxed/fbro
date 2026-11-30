@@ -220,6 +220,7 @@ pub(crate) fn build_state_snapshot(
                         .compare_differ_mode
                         .as_str()
                         .to_string(),
+                    diff_view_mode: state.settings.general.diff_view_mode.as_str().to_string(),
                     compare_external_command: state
                         .settings
                         .general

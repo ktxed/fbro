@@ -870,6 +870,7 @@ export interface GeneralSettings {
   compareMaxFileSizeMb: number;
   /** "internal" | "external" | "auto" */
   compareDifferMode: string;
+  diffViewMode: "split" | "unified";
   compareExternalCommand: string;
   /** "nano" | "vim" */
   quickTerminalEditor: string;

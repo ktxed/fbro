@@ -126,6 +126,9 @@ pub struct GeneralSettings {
     /// Which differ to use for Compare files.
     #[serde(default)]
     pub compare_differ_mode: CompareDifferMode,
+    /// Layout of the built-in diff window.
+    #[serde(default)]
+    pub diff_view_mode: DiffViewMode,
     /// External differ executable. fbro passes the two local file paths as args.
     #[serde(default)]
     pub compare_external_command: String,
@@ -244,6 +247,31 @@ impl CompareDifferMode {
             "internal" => Some(Self::Internal),
             "external" => Some(Self::External),
             "auto" => Some(Self::Auto),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum DiffViewMode {
+    #[default]
+    Split,
+    Unified,
+}
+
+impl DiffViewMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Split => "split",
+            Self::Unified => "unified",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Option<Self> {
+        match s {
+            "split" => Some(Self::Split),
+            "unified" => Some(Self::Unified),
             _ => None,
         }
     }
@@ -402,6 +430,7 @@ impl Default for GeneralSettings {
             search_ignore_patterns: default_search_ignore_patterns(),
             compare_max_file_size_mb: default_compare_max_file_size_mb(),
             compare_differ_mode: CompareDifferMode::default(),
+            diff_view_mode: DiffViewMode::default(),
             compare_external_command: String::new(),
             quick_terminal_editor: QuickTerminalEditor::default(),
             zsh_emacs_keymap: false,
@@ -514,6 +543,22 @@ mod tests {
         assert_eq!(decoded["general"]["editor_word_wrap"], true);
         assert_eq!(decoded["general"]["editor_line_numbers"], false);
         assert_eq!(decoded["general"]["editor_show_whitespace"], false);
+    }
+
+    #[test]
+    fn diff_view_mode_defaults_to_split_and_roundtrips() {
+        let mut encoded = serde_json::to_value(Settings::default()).unwrap();
+        encoded["general"].as_object_mut().unwrap().remove("diff_view_mode");
+        let decoded = serde_json::from_value::<Settings>(encoded).unwrap();
+        assert_eq!(decoded.general.diff_view_mode, DiffViewMode::Split);
+
+        let mut settings = Settings::default();
+        settings.general.diff_view_mode = DiffViewMode::Unified;
+        let json = serde_json::to_string(&settings).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.general.diff_view_mode, DiffViewMode::Unified);
+        assert_eq!(DiffViewMode::from_str("unified"), Some(DiffViewMode::Unified));
+        assert_eq!(DiffViewMode::from_str("bogus"), None);
     }
 
     #[test]

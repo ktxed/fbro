@@ -130,7 +130,7 @@ FBRO_E2E_REMOTE_ONLY=1 GDK_BACKEND=wayland npm run e2e:smoke:local_debug
 | `FBRO_E2E_JOURNAL_SORT_ONLY=1` | Journal sort order, remembered preferences, panels/tabs, reload, root isolation, and reset |
 | `FBRO_E2E_THUMBNAILS_ONLY=1` | Thumbnail settings, Jobs queue, and viewport behavior |
 | `FBRO_E2E_VIEWER_ONLY=1` | Viewer and preview regressions |
-| `FBRO_E2E_DIFF_ONLY=1` | New-file diff Up/Down scrolling in split and unified views |
+| `FBRO_E2E_DIFF_ONLY=1` | New-file diff Up/Down scrolling in split and unified views, and the saved view mode |
 | `FBRO_E2E_GIT_ONLY=1` | Repository initialization and Git operations |
 | `FBRO_E2E_HASH_CHECK_ONLY=1` | Check hashes |
 | `FBRO_E2E_HASH_GENERATE_ONLY=1` | Generate hashes, followed by Check hashes |
@@ -157,7 +157,7 @@ coverage reference.
 
 | Area | Case files | Main checks |
 | --- | --- | --- |
-| Diff viewer | `diff.mjs` | Up/Down scroll an entirely new file in split and unified views; split panes stay synchronized |
+| Diff viewer | `diff.mjs` | Up/Down scroll an entirely new file in split and unified views; split panes stay synchronized; the chosen split/unified view is saved and a reopened diff window uses it |
 | Local files and UI | `local.mjs` | Create (New File refuses an existing file or folder name and leaves it untouched), copy, overwrite, rename, delete, context-menu Set Permissions, sort, filtering, empty-folder suggestions, settings, bookmarks, Bros, clipboard feedback, About (including the User guide button leaving the dialog open), the keyboard cheat sheet (first palette entry, `?` toggle, no button-bar duplicates, inert panel, focus return), grid navigation, and symlink routes |
 | File operation errors | `file-op-errors.mjs` (focused with `FBRO_E2E_FILE_OP_ERRORS_ONLY=1`) | A forced read failure opens the error decision with Retry focused; the covered panel ignores keys; `S` skips without creating a destination or removing the source; the terminal lists the skipped path and reason, an explicit-Skip toast is published, and closing restores the originating panel focus. The fixture makes the source unreadable with `chmod 000`; this relies on the e2e backend running as uid 1000, since root ignores file modes. Rust unit tests in `jobs/file_ops.rs` cover real access errors on Unix (`tests::access`: an unreadable source prompts and Skip copies the rest, Retry succeeds once access is restored, a read-only destination folder with the Skip policy records every file; skipped when run as root), plus, with injected driver failures, Retry, explicit Skip, Skip all, the Skip policy, delete with a failing child, move source safety for conflict/progress/error skips and full moves, source-removal failure, and symlink-to-folder deletion. |
 | Bottom button bar | `button-bar.mjs` | Keyboard toggle in Settings → Display, palette recovery while hidden, backend-confirmed state shared between clients, frontend reload with the bar hidden, reclaimed layout space in both themes, file shortcuts and zoom while hidden, modal guards, opener restoration, and invalid-setting rejection. Rust settings tests cover older-file defaults and persistence round-trips. |

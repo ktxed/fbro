@@ -281,6 +281,7 @@ Supported keys:
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `showHiddenDefault` | `bool` | `false` | Whether new panels start with hidden files visible. Changing this also applies immediately to all open panels. |
+| `diffViewMode` | `"split" \| "unified"` | `"split"` | Layout of the built-in diff window. Settings → Display → Compare → Diff view sets it, and so do the diff window's own S/1 and U/2 keys and toggle buttons (sent as `SetGeneralOption` from the viewer connection), so the next diff window opens the same way. Included in the viewer client's initial settings patch. Not journaled. |
 | `editorWordWrap` | `bool` | `true` | Built-in editor tabs wrap long lines. Wrapping was always on before this setting, so older settings files keep it. Settings → Display → Editor, the editor header button and Alt+Z flip it. Applies to every editor tab and every GUI client. |
 | `editorLineNumbers` | `bool` | `false` | Built-in editor tabs show a line-number gutter (Alt+N, header button, Settings → Display → Editor). |
 | `editorShowWhitespace` | `bool` | `false` | Built-in editor tabs mark spaces, tabs and trailing whitespace (Alt+W, header button, Settings → Display → Editor). |

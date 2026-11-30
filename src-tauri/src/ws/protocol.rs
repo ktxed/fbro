@@ -871,6 +871,7 @@ pub struct GeneralSettingsSchema {
     pub search_ignore_patterns_default: String,
     pub compare_max_file_size_mb: u64,
     pub compare_differ_mode: String,
+    pub diff_view_mode: String,
     pub compare_external_command: String,
     pub quick_terminal_editor: String,
     pub zsh_emacs_keymap: bool,

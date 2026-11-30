@@ -464,6 +464,24 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                     }
                 }
             }
+            "diffViewMode" => {
+                let Some(v) = value.as_str() else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, "diffViewMode must be a string").await;
+                    return;
+                };
+                match crate::state::settings::DiffViewMode::from_str(v) {
+                    Some(mode) => {
+                        state_guard.settings.general.diff_view_mode = mode;
+                    }
+                    None => {
+                        let msg = format!("Unknown diffViewMode: {v}");
+                        drop(state_guard);
+                        bad_setting(ctx.tx, &msg).await;
+                        return;
+                    }
+                }
+            }
             "compareExternalCommand" => {
                 let Some(v) = value.as_str() else {
                     drop(state_guard);
@@ -752,6 +770,7 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 "searchIgnorePatterns": general.search_ignore_patterns,
                 "compareMaxFileSizeMb": general.compare_max_file_size_mb,
                 "compareDifferMode": general.compare_differ_mode.as_str(),
+                "diffViewMode": general.diff_view_mode.as_str(),
                 "compareExternalCommand": general.compare_external_command,
                 "quickTerminalEditor": general.quick_terminal_editor.program(),
                 "zshEmacsKeymap": general.zsh_emacs_keymap,

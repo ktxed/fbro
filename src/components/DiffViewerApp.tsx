@@ -72,6 +72,12 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
   const [colorSchemeId, setColorSchemeId] = useState<ColorSchemeId>(() => initialColorScheme ?? DEFAULT_COLOR_SCHEME_ID);
   const [colorSchemeCatalog, setColorSchemeCatalog] = useState<ColorSchemeCatalog | undefined>();
   const clientRef = useRef<WsClient | null>(null);
+  // The backend owns the saved layout; the settings patch (also broadcast to
+  // this window) keeps `mode` in sync, so the next diff window opens the same way.
+  const changeMode = useCallback((next: DiffViewMode) => {
+    setMode(next);
+    clientRef.current?.sendIntent("SetGeneralOption", undefined, { key: "diffViewMode", value: next });
+  }, []);
   const resultRef = useRef<CompareDiffResult | null>(null);
   const currentFontSizeRef = useRef(DEFAULT_FONT_SIZE);
   const splitBodyRef = useRef<HTMLElement | null>(null);
@@ -102,6 +108,8 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
           }
           setColorSchemeId(snapshot.domains.settings?.general.activeColorScheme ?? DEFAULT_COLOR_SCHEME_ID);
           setColorSchemeCatalog(snapshot.domains.settings?.general.colorSchemes);
+          const savedMode = snapshot.domains.settings?.general.diffViewMode;
+          if (savedMode === "split" || savedMode === "unified") setMode(savedMode);
         }
         if (msg.type === "StatePatch") {
           const patch = msg as StatePatchMessage;
@@ -111,7 +119,10 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
             applyZoom(fontSize);
           }
           if (patch.domain === "settings") {
-            const general = patch.patch.general as { activeColorScheme?: string; colorSchemes?: ColorSchemeCatalog } | undefined;
+            const general = patch.patch.general as
+              | { activeColorScheme?: string; colorSchemes?: ColorSchemeCatalog; diffViewMode?: DiffViewMode }
+              | undefined;
+            if (general?.diffViewMode === "split" || general?.diffViewMode === "unified") setMode(general.diffViewMode);
             if (general?.colorSchemes !== undefined) setColorSchemeCatalog(general.colorSchemes);
             if (general?.activeColorScheme !== undefined) setColorSchemeId(general.activeColorScheme);
           }
@@ -254,8 +265,8 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
         event.preventDefault();
         closeWindow();
       }
-      if (event.key === "1") setMode("split");
-      if (event.key === "2") setMode("unified");
+      if (event.key === "1") changeMode("split");
+      if (event.key === "2") changeMode("unified");
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         const key = shortcutLetter(event) ?? "";
         if ((key === "j" || key === "k") && result?.navigation) {
@@ -270,8 +281,8 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
         if (["p", "n", "s", "u", "w", "m", "c"].includes(key)) event.preventDefault();
         if (key === "p") jumpChange(-1);
         if (key === "n") jumpChange(1);
-        if (key === "s") setMode("split");
-        if (key === "u") setMode("unified");
+        if (key === "s") changeMode("split");
+        if (key === "u") changeMode("unified");
         if (key === "w") setWordWrap((current) => !current);
         if (key === "m") toggleMaximize();
         if (key === "c") closeWindow();
@@ -502,7 +513,7 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
             <button
               className={mode === "split" ? "diff-viewer__segmented-btn diff-viewer__segmented-btn--active" : "diff-viewer__segmented-btn"}
               type="button"
-              onClick={() => setMode("split")}
+              onClick={() => changeMode("split")}
               aria-label="Side by side view"
               title="Side by side (S / 1)"
             >
@@ -511,7 +522,7 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
             <button
               className={mode === "unified" ? "diff-viewer__segmented-btn diff-viewer__segmented-btn--active" : "diff-viewer__segmented-btn"}
               type="button"
-              onClick={() => setMode("unified")}
+              onClick={() => changeMode("unified")}
               aria-label="Unified view"
               title="Unified (U / 2)"
             >

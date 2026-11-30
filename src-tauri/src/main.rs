@@ -1,6 +1,8 @@
 // Prevents an extra console for this process on Windows release builds, DO NOT REMOVE!!
 // Console-subsystem children such as git.exe still need CREATE_NO_WINDOW; see `git::git_command`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// The settings StatePatch in `ws/intents/settings.rs` is one large `json!` literal.
+#![recursion_limit = "256"]
 
 mod bookmarks;
 mod bro;

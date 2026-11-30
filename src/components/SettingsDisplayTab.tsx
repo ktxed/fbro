@@ -198,6 +198,17 @@ export function SettingsDisplayTab({ general, client }: SettingsDisplayTabProps)
         </select>
       </label>
       <label className="settings-tab__option">
+        <span className="settings-tab__select-label">Diff view</span>
+        <select
+          className="settings-tab__select"
+          value={general.diffViewMode}
+          onChange={(e) => send("diffViewMode", e.target.value)}
+        >
+          <option value="split">Side by side</option>
+          <option value="unified">Unified</option>
+        </select>
+      </label>
+      <label className="settings-tab__option">
         <span style={{ minWidth: 220 }}>External differ executable:</span>
         <input
           className="settings-tab__text-input"

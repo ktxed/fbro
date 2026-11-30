@@ -46,6 +46,13 @@ export async function runDiffFlow(browser, observer) {
       await waitFor(async () => (await position()).top < down.top,
         { timeout: 3000, label: `${mode} Up scrolls a whole new file` });
     }
+    // The loop ended in unified view: a freshly opened diff window keeps it.
+    await browser.url(`${mainUrl.split("?")[0]}?diff=1&request=${encodeURIComponent(requestId)}`);
+    await browser.$('[data-diff-row="299"]').waitForExist({ timeout: 10_000 });
+    await waitFor(async () => !(await browser.$('[data-testid="diff-split-left"]').isExisting()),
+      { timeout: 5000, label: "diff window reopens in the saved unified view" });
+    await browser.keys("s"); // restore the default for later runs
+    await browser.$('[data-testid="diff-split-left"]').waitForExist({ timeout: 5000 });
   } finally {
     if (requestId) observer.sendIntent("CloseCompareWindow", undefined, { requestId, label: `diff-${requestId}` });
     await browser.url(mainUrl);
