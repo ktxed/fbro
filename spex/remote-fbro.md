@@ -54,6 +54,14 @@ no system `sshd` and no external `ssh`/`sftp` binary.
   `SFTP_READ_CHUNK_SIZE = 256 KiB`, reordered through a `BTreeMap` and emitted
   in offset order.
 
+### Paired peer endpoint
+
+A paired peer stores its last known host and SFTP port. The side that starts
+pairing records the address it dialled. The side that accepts records the
+connecting socket's IP (IPv4, or non-link-local IPv6 when allowed) with the
+default SFTP port, so reconnecting works where mDNS does not (direct cable).
+mDNS resolution overwrites this guess when it finds the peer.
+
 ### Control-path convention
 
 The remote peer is not a generic SFTP server. `SftpHandler::open` inspects the

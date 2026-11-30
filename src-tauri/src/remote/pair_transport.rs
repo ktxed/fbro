@@ -177,7 +177,7 @@ pub async fn spawn_listener(
             let state = state.clone();
             let identity = identity.clone();
             tokio::spawn(async move {
-                if let Err(e) = handle_inbound(sock, state, identity).await {
+                if let Err(e) = handle_inbound(sock, addr, state, identity).await {
                     eprintln!("[pair] inbound error: {e}");
                 }
             });
@@ -243,8 +243,28 @@ async fn resolve_endpoint(host: &str, port: u16, allow_ipv6: bool) -> Result<Soc
 }
 
 /// First-frame dispatch for inbound connections.
+/// Best-effort endpoint for a peer that paired *to us*. The initiator knows
+/// our address, but we only see its source IP, so assume the default SFTP
+/// port; mDNS refines it later. Without this, a link where multicast does not
+/// work (direct cable) leaves the accepting side with "no known address".
+fn inbound_endpoint_hint(peer: SocketAddr, allow_ipv6: bool) -> Option<(String, u16)> {
+    let host = match peer.ip() {
+        std::net::IpAddr::V4(v4) => v4.to_string(),
+        // Link-local v6 needs a zone id we cannot use, so skip it.
+        std::net::IpAddr::V6(v6) if allow_ipv6 && (v6.segments()[0] & 0xffc0) != 0xfe80 => {
+            match v6.to_ipv4_mapped() {
+                Some(v4) => v4.to_string(),
+                None => v6.to_string(),
+            }
+        }
+        std::net::IpAddr::V6(v6) => v6.to_ipv4_mapped()?.to_string(),
+    };
+    Some((host, crate::remote::server::DEFAULT_PORT))
+}
+
 async fn handle_inbound(
     sock: TcpStream,
+    peer_addr: SocketAddr,
     state: SharedState,
     identity: Arc<Identity>,
 ) -> io::Result<()> {
@@ -253,7 +273,11 @@ async fn handle_inbound(
     let first = read_frame(&mut reader).await?;
     match first {
         Frame::Hello { .. } => {
-            let journal = state.lock().await.remote_journal.clone();
+            let (journal, allow_ipv6) = {
+                let guard = state.lock().await;
+                (guard.remote_journal.clone(), guard.share_config.allow_ipv6)
+            };
+            let endpoint_hint = inbound_endpoint_hint(peer_addr, allow_ipv6);
             let mut audit = PairingAudit::incoming(journal);
             let result = run_handshake(
                 state,
@@ -262,7 +286,7 @@ async fn handle_inbound(
                 &mut write_half,
                 /* initiator */ false,
                 /* peer_hello_already_read */ Some(first),
-                None,
+                endpoint_hint,
                 &mut audit,
             )
             .await;
@@ -995,5 +1019,25 @@ mod journal_tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod inbound_hint_tests {
+    use super::inbound_endpoint_hint;
+
+    #[test]
+    fn v4_peer_gets_default_sftp_port() {
+        let hint = inbound_endpoint_hint("192.168.10.1:50000".parse().unwrap(), false);
+        assert_eq!(
+            hint,
+            Some(("192.168.10.1".to_string(), crate::remote::server::DEFAULT_PORT))
+        );
+    }
+
+    #[test]
+    fn link_local_v6_is_skipped() {
+        assert_eq!(inbound_endpoint_hint("[fe80::1]:50000".parse().unwrap(), true), None);
+        assert_eq!(inbound_endpoint_hint("[2001:db8::1]:1".parse().unwrap(), false), None);
     }
 }
