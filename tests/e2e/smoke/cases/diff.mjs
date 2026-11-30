@@ -53,6 +53,29 @@ export async function runDiffFlow(browser, observer) {
       { timeout: 5000, label: "diff window reopens in the saved unified view" });
     await browser.keys("s"); // restore the default for later runs
     await browser.$('[data-testid="diff-split-left"]').waitForExist({ timeout: 5000 });
+    for (const mode of ["s", "u"]) {
+      await browser.keys(mode);
+      await browser.keys("f");
+      const input = browser.$('[data-testid="viewer-find-input"]');
+      await input.waitForExist({ timeout: 3000 });
+      // Letters typed into the bar are text, not diff shortcuts (w = word wrap).
+      await browser.keys("new file");
+      const count = () => browser.$(".viewer__find-count").getText();
+      const active = () => browser.execute(() => document.querySelectorAll(".viewer__find-match--active").length);
+      await waitFor(async () => (await count()) === "1 / 300", { timeout: 3000, label: `${mode} find counts matches` });
+      if (await browser.$(".diff-viewer--wrap").isExisting()) throw new Error("Typing in diff find toggled word wrap");
+      await browser.keys("Enter");
+      await waitFor(async () => (await count()) === "2 / 300", { timeout: 3000, label: `${mode} Enter selects next match` });
+      await browser.keys(["Shift", "Enter"]);
+      await waitFor(async () => (await count()) === "1 / 300", { timeout: 3000, label: `${mode} Shift+Enter selects previous match` });
+      if ((await active()) !== 1) throw new Error("Diff find must mark exactly one active match");
+      await browser.keys("zzz");
+      await waitFor(async () => (await count()) === "No matches", { timeout: 3000, label: `${mode} find reports no matches` });
+      await browser.keys("Escape");
+      await waitFor(async () => !(await input.isExisting()), { timeout: 3000, label: `${mode} Escape closes find first` });
+      if (!(await browser.$('[data-testid="diff-viewer"]').isExisting())) throw new Error("Escape closed the diff window instead of find");
+    }
+    await browser.keys("s");
   } finally {
     if (requestId) observer.sendIntent("CloseCompareWindow", undefined, { requestId, label: `diff-${requestId}` });
     await browser.url(mainUrl);

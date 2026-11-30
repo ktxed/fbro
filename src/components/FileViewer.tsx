@@ -11,7 +11,8 @@ import { DirectFileViewer, canUseDirect } from "../viewers/DirectFileViewer";
 import { isMac } from "../utils/platform";
 import { isArchiveSourceId, isRemoteSourceId } from "../utils/sourceId";
 import { useInputHistory } from "../hooks/useInputHistory";
-import { InputHistoryDropdown } from "./InputHistoryDropdown";
+import { FindBar } from "./FindBar";
+import { findLiteralRanges, highlightRanges } from "../utils/findHighlight";
 import { DEFAULT_COLOR_SCHEME_ID, resolveColorScheme, type ColorSchemeCatalog, type ColorSchemeId } from "../theme/colorSchemes";
 import { CustomSchemeStyles } from "./CustomSchemeStyles";
 import { buildMermaidBlock, mermaidSvgOf, setMermaidScale, stepMermaidScale, wheelZoomMermaid, type MermaidAction } from "../viewers/mermaidZoom";
@@ -325,22 +326,7 @@ function highlightLine(
   firstGlobalIdxForLine: number,
 ): React.ReactNode {
   const lineMatches = matches.filter(m => m.line === lineIdx);
-  if (lineMatches.length === 0) return text || "\u00A0";
-  const parts: React.ReactNode[] = [];
-  let pos = 0;
-  for (let i = 0; i < lineMatches.length; i++) {
-    const m = lineMatches[i];
-    if (m.start > pos) parts.push(text.slice(pos, m.start));
-    const isActive = firstGlobalIdxForLine + i === activeGlobalIdx;
-    parts.push(
-      <mark key={m.start} className={`viewer__find-match${isActive ? " viewer__find-match--active" : ""}`}>
-        {text.slice(m.start, m.end)}
-      </mark>
-    );
-    pos = m.end;
-  }
-  if (pos < text.length) parts.push(text.slice(pos));
-  return parts;
+  return highlightRanges(text, lineMatches, activeGlobalIdx - firstGlobalIdxForLine);
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -546,16 +532,9 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   // ── Find matches (search across currently loaded lines) ───────────────────
   const findMatches = useMemo(() => {
     if (!findOpen || !findQuery) return [] as { line: number; start: number; end: number }[];
-    const q = findQuery.toLowerCase();
     const result: { line: number; start: number; end: number }[] = [];
     for (let i = 0; i < lines.length; i++) {
-      const lower = lines[i].toLowerCase();
-      let pos = 0;
-      let idx: number;
-      while ((idx = lower.indexOf(q, pos)) !== -1) {
-        result.push({ line: i, start: idx, end: idx + q.length });
-        pos = idx + q.length;
-      }
+      for (const r of findLiteralRanges(lines[i], findQuery)) result.push({ line: i, ...r });
     }
     return result;
   }, [findOpen, findQuery, lines]);
@@ -1792,50 +1771,21 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
       </div>
 
       {!quick && findOpen && effectiveMode === "text" && !markdownMode && (
-        <div className="viewer__find-bar" ref={findReturnRef}>
-          <input
-            ref={findHistory.inputRef as React.RefObject<HTMLInputElement>}
-            type="text"
-            className="viewer__find-input"
-            data-testid="viewer-find-input"
-            placeholder="Find…"
-            value={findQuery}
-            onChange={e => { setFindQuery(e.target.value); setFindIdx(0); }}
-            onKeyDown={e => {
-              if (e.defaultPrevented || e.nativeEvent.isComposing || hostRef.current.blocked) return;
-              findHistory.onKeyDown(e);
-              if (e.defaultPrevented) return;
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                findHistory.addToHistory(findQuery);
-                setFindOpen(false);
-              } else if (e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-                e.preventDefault();
-                e.stopPropagation();
-                findHistory.addToHistory(findQuery);
-                e.shiftKey ? findPrev() : findNext();
-              }
-            }}
-            spellCheck={false}
-          />
-          {findHistory.isOpen && (
-            <InputHistoryDropdown
-              anchorEl={findHistory.inputRef.current}
-              items={findHistory.items}
-              activeIndex={findHistory.activeIndex}
-              onSelect={findHistory.selectItem}
-              onClose={findHistory.close}
-            />
-          )}
-          <span className="viewer__find-count">{findLabel}</span>
-          <button className="viewer__find-nav" data-testid="viewer-find-previous" onClick={findPrev} title="Previous (Shift+Enter)" aria-label="Previous occurrence" aria-keyshortcuts="Shift+Enter">↑</button>
-          <button className="viewer__find-nav" data-testid="viewer-find-next" onClick={findNext} title="Next (Enter)" aria-label="Next occurrence" aria-keyshortcuts="Enter">↓</button>
-          <button className="viewer__find-close" data-testid="viewer-find-close" onClick={() => setFindOpen(false)} title="Close (Esc)" aria-label="Close find">×</button>
+        <FindBar
+          query={findQuery}
+          onQueryChange={value => { setFindQuery(value); setFindIdx(0); }}
+          label={findLabel}
+          onPrev={findPrev}
+          onNext={findNext}
+          onClose={() => setFindOpen(false)}
+          history={findHistory}
+          returnRef={findReturnRef}
+          disabled={hostRef.current.blocked}
+        >
           {isSmall === false && largeFindTruncated && (
             <span className="viewer__find-scope">first 10,000 matches</span>
           )}
-        </div>
+        </FindBar>
       )}
 
       {!quick && <div className="viewer__status">

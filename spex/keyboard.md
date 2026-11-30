@@ -387,6 +387,11 @@ In the diff viewer, Up/Down jump between change blocks when there are multiple
 blocks. With zero or one block (including an entirely new or deleted file),
 Up/Down scroll by one line instead. Split panes scroll together. P/N always
 select the previous/next change block; Home/End and PageUp/PageDown scroll.
+`F` (or `Shift+F`, which also steps to the previous match) opens the same find
+bar as the viewer, searching the visible rows (an equal row counts once in
+split view); Enter/Shift+Enter step through matches. While the bar is open
+Escape closes it first, and only a further Escape closes the window; keys typed
+in the bar are never diff shortcuts.
 Ctrl+Tab/Ctrl+Shift+Tab select the next/previous panel tab.
 
 ---

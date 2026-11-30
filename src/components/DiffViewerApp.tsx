@@ -14,6 +14,10 @@ import { applyZoom, DEFAULT_FONT_SIZE } from "../utils/zoom";
 import { shortcutLetter } from "./modalKeyboard";
 import { DEFAULT_COLOR_SCHEME_ID, resolveColorScheme, type ColorSchemeCatalog, type ColorSchemeId } from "../theme/colorSchemes";
 import { CustomSchemeStyles } from "./CustomSchemeStyles";
+import { FindBar } from "./FindBar";
+import { useInputHistory } from "../hooks/useInputHistory";
+import { useFocusReturn } from "../hooks/useFocusReturn";
+import { findLiteralRanges, highlightRanges, type FindRange } from "../utils/findHighlight";
 
 type DiffViewMode = "split" | "unified";
 
@@ -88,6 +92,13 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
   const rightTableRef = useRef<HTMLTableElement | null>(null);
   const splitScrollSourceRef = useRef<HTMLDivElement | null>(null);
   const splitScrollReleaseRef = useRef<number | null>(null);
+
+  // ── Find ────────────────────────────────────────────────────────────────
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState("");
+  const [findIdx, setFindIdx] = useState(0);
+  const findHistory = useInputHistory("diff.find", setFindQuery);
+  const findReturnRef = useFocusReturn();
 
   useEffect(() => {
     let cancelled = false;
@@ -259,11 +270,91 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
     el?.scrollIntoView({ block: "center", inline: "nearest" });
   }, [activeChangeIndex, changedBlocks, mode]);
 
+  // Matches in row order. Cells are keyed `row:side`; an equal row shows the
+  // same text on both split sides, so it counts once and both sides share the
+  // entry (and so the active highlight).
+  const find = useMemo(() => {
+    const cells = new Map<string, { ranges: FindRange[]; first: number }>();
+    let total = 0;
+    if (!findOpen || !findQuery || !result) return { cells, total };
+    result.rows.forEach((row, index) => {
+      const sides: { side: string; text: string | undefined }[] = mode === "split"
+        ? [{ side: "left", text: row.leftText }, { side: "right", text: row.rightText }]
+        : [{ side: "unified", text: row.kind === "insert" ? row.rightText : row.leftText }];
+      for (const { side, text } of sides) {
+        if (!text) continue;
+        if (side === "right" && row.kind === "equal") {
+          const left = cells.get(`${index}:left`);
+          if (left) cells.set(`${index}:right`, left);
+          continue;
+        }
+        const ranges = findLiteralRanges(text, findQuery);
+        if (ranges.length === 0) continue;
+        cells.set(`${index}:${side}`, { ranges, first: total });
+        total += ranges.length;
+      }
+    });
+    return { cells, total };
+  }, [findOpen, findQuery, result, mode]);
+
+  const findTotal = find.total;
+  const findNext = useCallback(() => {
+    setFindIdx((i) => (findTotal === 0 ? 0 : (i + 1) % findTotal));
+  }, [findTotal]);
+  const findPrev = useCallback(() => {
+    setFindIdx((i) => (findTotal === 0 ? 0 : (i - 1 + findTotal) % findTotal));
+  }, [findTotal]);
+
+  useEffect(() => {
+    setFindIdx((i) => (findTotal === 0 ? 0 : Math.min(i, findTotal - 1)));
+  }, [findTotal]);
+
+  useEffect(() => {
+    if (!findOpen || findTotal === 0) return;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(".viewer__find-match--active")
+        ?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [findOpen, findIdx, findQuery, findTotal, mode]);
+
+  const findCell = (index: number, side: string, text: string | undefined) => {
+    const entry = find.cells.get(`${index}:${side}`);
+    return entry && text ? highlightRanges(text, entry.ranges, findIdx - entry.first) : lineText(text);
+  };
+
+  const findLabel = !findQuery
+    ? ""
+    : findTotal === 0
+      ? "No matches"
+      : `${Math.min(findIdx + 1, findTotal)} / ${findTotal}`;
+
+  const focusFindInput = () => {
+    setTimeout(() => findHistory.inputRef.current?.focus(), 0);
+  };
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Typing in the find input (or a focused find button) is not a diff shortcut.
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(".viewer__find-bar")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        closeWindow();
+        if (findOpen) setFindOpen(false);
+        else closeWindow();
+        return;
+      }
+      if (findOpen && event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (event.shiftKey) findPrev(); else findNext();
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && shortcutLetter(event) === "f") {
+        event.preventDefault();
+        setFindOpen(true);
+        if (event.shiftKey) findPrev();
+        focusFindInput();
+        return;
       }
       if (event.key === "1") changeMode("split");
       if (event.key === "2") changeMode("unified");
@@ -328,7 +419,7 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [changedBlocks.length, jumpChange, requestId, result?.navigation, scrollDiffHorizontally, scrollDiffVertically]);
+  }, [changedBlocks.length, findNext, findOpen, findPrev, jumpChange, requestId, result?.navigation, scrollDiffHorizontally, scrollDiffVertically]);
 
   const colorScheme = resolveColorScheme(colorSchemeId, colorSchemeCatalog);
   const rowCount = result?.rows.length ?? 0;
@@ -460,7 +551,7 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
         data-diff-side={side}
       >
         <td className="diff-table__line">{side === "left" ? row.leftLine ?? "" : row.rightLine ?? ""}</td>
-        <td className="diff-table__code">{lineText(side === "left" ? row.leftText : row.rightText)}</td>
+        <td className="diff-table__code">{findCell(index, side, side === "left" ? row.leftText : row.rightText)}</td>
       </tr>
     );
   });
@@ -611,7 +702,7 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
                         <td className="diff-table__line">{row.leftLine ?? ""}</td>
                         <td className="diff-table__line">{row.rightLine ?? ""}</td>
                         <td className="diff-table__prefix">{prefix}</td>
-                        <td className="diff-table__code">{lineText(text)}</td>
+                        <td className="diff-table__code">{findCell(index, "unified", text)}</td>
                       </tr>
                     );
                   })}
@@ -620,6 +711,18 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
             </main>
           )}
         </>
+      )}
+      {findOpen && result && (
+        <FindBar
+          query={findQuery}
+          onQueryChange={(value) => { setFindQuery(value); setFindIdx(0); }}
+          label={findLabel}
+          onPrev={findPrev}
+          onNext={findNext}
+          onClose={() => setFindOpen(false)}
+          history={findHistory}
+          returnRef={findReturnRef}
+        />
       )}
     </div>
   );
