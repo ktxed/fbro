@@ -160,6 +160,7 @@ async fn handle_connection(
             protocol_version: "0".to_string(),
             session_id: session_id.clone(),
             file_server_port,
+            file_server_token: crate::fileserver::media_token().to_string(),
         },
     )
     .await;

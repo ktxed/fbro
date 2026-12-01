@@ -506,6 +506,7 @@ async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
     }
     if file_server_port > 0 {
         query_string.push_str(&format!("&fsport={file_server_port}"));
+        query_string.push_str(&format!("&fstoken={}", crate::fileserver::media_token()));
     }
     query_string.push_str(&format!("&imgcap={image_cap_bytes}"));
     query_string.push_str(&format!("&colorScheme={}", url_encode(&color_scheme)));

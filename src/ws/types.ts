@@ -800,6 +800,7 @@ export interface WelcomeMessage {
   protocolVersion: string;
   sessionId: string;
   fileServerPort: number;
+  fileServerToken: string;
 }
 
 export interface BookmarkEntry {

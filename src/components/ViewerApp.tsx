@@ -4,7 +4,7 @@ import { FileViewer, type FileViewerProps } from "./FileViewer";
 import { IMAGE_LIMIT } from "../viewers/ImageViewer";
 import type { WsClient } from "../ws/client";
 
-type ViewerAppProps = Omit<FileViewerProps, "fsPort" | "onClose"> & { windowLabel: string };
+type ViewerAppProps = Omit<FileViewerProps, "fsPort" | "fsToken" | "onClose"> & { windowLabel: string };
 
 /** Native-window host. Loading and rendering live in FileViewer. */
 export function ViewerApp({ windowLabel, ...props }: ViewerAppProps) {
@@ -52,5 +52,6 @@ export function ViewerApp({ windowLabel, ...props }: ViewerAppProps) {
   }, [windowLabel]);
   return <FileViewer {...props} imageLimit={imageLimit}
     fsPort={Number(params.get("fsport") ?? "0")}
+    fsToken={params.get("fstoken") ?? ""}
     onTitleChange={onTitleChange} onMaximize={onMaximize} onClose={onClose} />;
 }

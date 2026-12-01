@@ -209,7 +209,7 @@ export function EmbeddedViewerPanel({ ref, panelId, sourcePanelId, state, client
         {file ? <FileViewer key={fileKey} ref={viewerRef}
           path={file.path} sourceId={file.sourceId} filename={file.filename}
           panelId={sourcePanelId} isLocal={file.isLocal} nativeFileSize={file.fileSize}
-          fsPort={state.fileServerPort} imageLimit={imageLimit} enableHeic2any={enableHeic2any}
+          fsPort={state.fileServerPort} fsToken={state.fileServerToken} imageLimit={imageLimit} enableHeic2any={enableHeic2any}
           initialColorScheme={colorScheme} presentation="quick" blocked={blocked} onClose={onClose} />
           : <div className="embedded-viewer__placeholder" role={target.kind === "error" ? "alert" : "status"}>
             {target.kind === "directory" ? "Directory" : target.kind === "empty" ? "No file selected"

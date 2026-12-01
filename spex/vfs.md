@@ -456,7 +456,8 @@ that are not shown in the source bar. Source snapshots/patches expose
 
 Only `internal-ssd` enables prefetch. `rotational`, `removable-external`, `remote`,
 `virtual`, and `unknown` disable it. There are no overrides or disk benchmarks.
-Remote fbro sources always disable prefetch regardless of the remote disk type.
+Remote fbro sources always disable prefetch regardless of the remote disk type. Viewer video/audio from remote sources is streamed on demand instead
+(see `remote-fbro.md` §3b).
 
 Discovery refreshes OS metadata in a background blocking worker every two seconds:
 Linux uses mountinfo and sysfs backing devices; macOS uses DiskArbitration and

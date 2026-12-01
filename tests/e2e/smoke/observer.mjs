@@ -25,6 +25,7 @@ export class FbroObserver {
       notifications: { version: -1, entries: [] },
       focus: "",
       fileServerPort: 0,
+      fileServerToken: "",
     };
     this.pairingRequests = new Map();
   }

@@ -25,6 +25,8 @@ pub enum ServerMessage {
         session_id: String,
         #[serde(rename = "fileServerPort")]
         file_server_port: u16,
+        #[serde(rename = "fileServerToken")]
+        file_server_token: String,
     },
     StateSnapshot {
         timestamp: u64,

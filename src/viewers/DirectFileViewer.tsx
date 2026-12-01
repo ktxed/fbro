@@ -1,6 +1,7 @@
 import { useCallback, type RefObject } from "react";
 import { isLinux, isMac } from "../utils/platform";
 import { isImageExt, isVideoExt, isAudioExt, isPdfExt, isHeicExt } from "./media";
+import { isRemoteSourceId } from "../utils/sourceId";
 import { HeicImage } from "./HeicImage";
 import { PdfViewer } from "./PdfViewer";
 import { ZoomableImage } from "./ZoomableImage";
@@ -24,8 +25,13 @@ export function canUseDirect(
   fileSize: number | null,
   imageLimit: number = IMAGE_DIRECT_LIMIT,
   enableHeic2any = false,
+  sourceId = "",
 ): boolean {
-  if (!isLocal) return false;
+  // Remote fbro media streams over HTTP Range requests; other remote content
+  // (images, PDFs) still goes through the chunked WebSocket path.
+  if (!isLocal) {
+    return isRemoteSourceId(sourceId) && (isPlayableVideo(filename) || isAudioExt(filename));
+  }
   if (isPdfExt(filename) || isPlayableVideo(filename) || isAudioExt(filename)) return true;
   if (isImageExt(filename, enableHeic2any)) return fileSize !== null && fileSize < imageLimit;
   return false;
@@ -38,11 +44,15 @@ interface DirectFileViewerProps {
   filename: string;
   /** Override the file server port (defaults to reading from URL query params). */
   fsPort?: number;
+  /** Per-process token authorising remote media streaming. */
+  fsToken?: string;
+  /** Source of the file; remote sources are streamed through the file server. */
+  sourceId?: string;
   /** Shared playback target for audio and video keyboard controls. */
   mediaRef?: RefObject<HTMLMediaElement | null>;
 }
 
-export function DirectFileViewer({ path, filename, fsPort: fsPropPort, mediaRef, imageLimit = IMAGE_DIRECT_LIMIT, enableHeic2any = false }: DirectFileViewerProps) {
+export function DirectFileViewer({ path, filename, fsPort: fsPropPort, fsToken: fsPropToken, sourceId = "", mediaRef, imageLimit = IMAGE_DIRECT_LIMIT, enableHeic2any = false }: DirectFileViewerProps) {
   const setMediaRef = useCallback((element: HTMLMediaElement | null) => {
     if (mediaRef) mediaRef.current = element;
   }, [mediaRef]);
@@ -56,7 +66,10 @@ export function DirectFileViewer({ path, filename, fsPort: fsPropPort, mediaRef,
     .split("/")
     .map(encodeURIComponent)
     .join("/");
-  const url = `http://127.0.0.1:${fsPort}${urlPath}`;
+  const fsToken = fsPropToken ?? new URLSearchParams(window.location.search).get("fstoken") ?? "";
+  const url = isRemoteSourceId(sourceId)
+    ? `http://127.0.0.1:${fsPort}/__remote_media__/${encodeURIComponent(fsToken)}/${encodeURIComponent(sourceId)}${urlPath}`
+    : `http://127.0.0.1:${fsPort}${urlPath}`;
 
   if (isPdfExt(filename)) {
     // WebKitGTK does not ship a browser PDF plugin, so an application/pdf

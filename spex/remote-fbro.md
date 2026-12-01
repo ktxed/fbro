@@ -178,6 +178,24 @@ The FE uses this only when `panel.viewMode === "grid" && panel.supportsThumbnail
 
 ---
 
+## 3b. Viewer media streaming
+
+Video and audio on a `remote:` source play in the viewer through the local
+loopback file server, not the chunked WebSocket path:
+
+- Route: `/__remote_media__/{token}/{sourceId}/{path}`. The token is a
+  per-process secret (`fileserver::media_token`) delivered in `Welcome`
+  (`fileServerToken`) and the viewer URL (`fstoken`). A wrong token is `403`.
+- The handler resolves the driver, uses `file_size` and the `Range` header
+  (`200`/`206`/`416`), and streams `open_read_at(path, start)` in 256 KiB
+  writes bounded by the range length. Ranges are never buffered whole, so an
+  open-ended `bytes=0-` from `<video>` is safe. Dropping the reader on a
+  client disconnect or seek stops the SFTP read-ahead.
+- Viewer reads carry no file-operation job, so they are not transfer jobs.
+- Suffix ranges (`bytes=-N`) are answered `416`; media elements do not use them.
+- The frontend picks this path in `canUseDirect` from the `remote:` source
+  prefix; remote images and PDFs keep using the WebSocket chunks.
+
 ## 4. Resumable transfers
 
 Copying between hosts must survive interruptions (network drops, cancel) and

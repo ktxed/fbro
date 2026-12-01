@@ -327,6 +327,7 @@ export interface AppState {
   connected: boolean;
   sessionId: string | null;
   fileServerPort: number;
+  fileServerToken: string;
   layout: { panels: string[]; slots: string[] };
   panels: Record<string, PanelState>;
   slots: Record<string, PanelSlot>;
@@ -437,6 +438,7 @@ const initialState: AppState = {
   connected: false,
   sessionId: null,
   fileServerPort: 0,
+  fileServerToken: "",
   layout: { panels: [], slots: [] },
   panels: {},
   slots: {},
@@ -1375,7 +1377,7 @@ function reducer(state: AppState, action: AppAction): AppState {
           // Request-local reply; the preview session owns this ephemeral target.
           return state;
         case "Welcome":
-          return { ...state, sessionId: msg.sessionId, fileServerPort: msg.fileServerPort,
+          return { ...state, sessionId: msg.sessionId, fileServerPort: msg.fileServerPort, fileServerToken: msg.fileServerToken,
             slots: Object.fromEntries(Object.entries(state.slots).map(([id, slot]) => [id, { ...slot, version: -1 }])),
             notificationConnectionReady: true, notifications: { ...state.notifications, version: -1 } };
         case "PublishNotificationOk":

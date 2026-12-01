@@ -110,6 +110,7 @@ export interface FileViewerProps {
   initialColorScheme?: string | null;
   initialFindQuery?: string | null;
   fsPort: number;
+  fsToken?: string;
   imageLimit?: number;
   enableHeic2any?: boolean;
   presentation?: "full" | "quick";
@@ -331,7 +332,7 @@ function highlightLine(
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialColorScheme, initialFindQuery, fsPort, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
+export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialColorScheme, initialFindQuery, fsPort, fsToken, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
   const quick = presentation === "quick";
   const mermaidId = useId().replace(/:/g, "");
   const effectiveImageLimit = imageLimit;
@@ -368,9 +369,9 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   const [isSmall, setIsSmall] = useState<boolean | null>(null);
 
   // true = use file:// direct rendering (local images < imageLimit, video, PDF)
-  const [useDirect, setUseDirect] = useState(() => canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, enableHeic2any));
+  const [useDirect, setUseDirect] = useState(() => canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, enableHeic2any, initSourceId));
   // true = current file supports direct rendering (even if user switched to text/hex)
-  const [canDirect, setCanDirect] = useState(() => canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, enableHeic2any));
+  const [canDirect, setCanDirect] = useState(() => canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, enableHeic2any, initSourceId));
 
   // Large-file virtual scroll: line index at the top of viewport
   const [topLine, setTopLine] = useState(0);
@@ -475,7 +476,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
     heicEnabledRef.current = enabled;
     if (isMac || !isHeicExt(filenameRef.current)) return;
     const direct = canUseDirect(curIsLocalRef.current, filenameRef.current,
-      knownFileSizeRef.current, effectiveImageLimit, enabled);
+      knownFileSizeRef.current, effectiveImageLimit, enabled, curSourceIdRef.current);
     setCanDirect(direct);
     setUseDirect(direct);
     const oversized = knownFileSizeRef.current !== null && knownFileSizeRef.current > effectiveImageLimit;
@@ -633,7 +634,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
 
   useEffect(() => {
     if (!isLocal) return;
-    if (canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, heicEnabledRef.current)) return;
+    if (canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, heicEnabledRef.current, initSourceId)) return;
     if (nativeFileSize === null || nativeFileSize > SMALL_LIMIT) return;
 
     if (!fsPort) return;
@@ -695,7 +696,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
           if (isMdExt(filenameRef.current)) requestChunk(0, SMALL_LIMIT);
           return;
         }
-        if (canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, heicEnabledRef.current)) {
+        if (canUseDirect(isLocal, initFilename, nativeFileSize, effectiveImageLimit, heicEnabledRef.current, initSourceId)) {
           setLoading(false);
         } else {
           // For known image types, request up to the effective image limit in one shot
@@ -786,7 +787,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
         curSourceIdRef.current = m.sourceId;
         filenameRef.current = m.filename;
         knownFileSizeRef.current = m.fileSize ?? null;
-        const direct = canUseDirect(m.isLocal ?? false, m.filename, m.fileSize ?? null, effectiveImageLimit, heicEnabledRef.current);
+        const direct = canUseDirect(m.isLocal ?? false, m.filename, m.fileSize ?? null, effectiveImageLimit, heicEnabledRef.current, m.sourceId);
         // Reset viewer state for new file
         setDosMode(false);
         setMarkdownMode(isMdExt(m.filename));
@@ -1584,7 +1585,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
               </p>
             </div>
           ) : (
-            <DirectFileViewer fsPort={fsPort} path={curPath} filename={curFilename} enableHeic2any={heicEnabledRef.current} imageLimit={effectiveImageLimit} mediaRef={mediaRef} />
+            <DirectFileViewer fsPort={fsPort} fsToken={fsToken} sourceId={curSourceId} path={curPath} filename={curFilename} enableHeic2any={heicEnabledRef.current} imageLimit={effectiveImageLimit} mediaRef={mediaRef} />
           )}
         </div>
         {!quick && <div className="viewer__status">

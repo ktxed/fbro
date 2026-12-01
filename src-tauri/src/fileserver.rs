@@ -22,6 +22,15 @@ use std::time::{Duration, Instant};
 
 pub type SharedStateSlot = Arc<Mutex<Option<SharedState>>>;
 const REMOTE_THUMB_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const REMOTE_MEDIA_COPY_CHUNK: usize = 256 * 1024;
+
+/// Per-process secret required by `/__remote_media__/`. The loopback server is
+/// otherwise unauthenticated; this stops other local processes from reading
+/// remote files through an open viewer session.
+pub fn media_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| uuid::Uuid::new_v4().simple().to_string())
+}
 
 /// In-memory thumbnail LRU cache, keyed by (path, size, mtime_secs).
 /// Capped by entry count; thumbnails are tens of KB each.
@@ -228,6 +237,16 @@ fn handle(
         return handle_remote_thumb(stream, state_slot, rest);
     }
 
+    // Remote media streaming: /__remote_media__/{token}/{sourceId}/{remote-path}
+    if let Some(rest) = url_path.strip_prefix("/__remote_media__/") {
+        let range = req
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("range:"))
+            .and_then(|l| l.split_once(':'))
+            .map(|(_, v)| v.trim().to_string());
+        return handle_remote_media(stream, state_slot, rest, range.as_deref());
+    }
+
     let decoded = percent_decode(&url_path);
     // On Windows the URL path has a leading / before the drive letter: /C:/... → C:/...
     #[cfg(windows)]
@@ -314,6 +333,107 @@ fn handle(
         result.as_ref().err()
     );
     result?;
+    Ok(())
+}
+
+/// Streams a (possibly ranged) remote file to a media element without
+/// buffering the range in memory.
+fn handle_remote_media(
+    mut stream: TcpStream,
+    state_slot: &SharedStateSlot,
+    rest: &str,
+    range: Option<&str>,
+) -> std::io::Result<()> {
+    let mut parts = rest.splitn(3, '/');
+    let (Some(token), Some(source_part), Some(path_part)) =
+        (parts.next(), parts.next(), parts.next())
+    else {
+        return write_status(&mut stream, "400 Bad Request");
+    };
+    if token != media_token() {
+        return write_status(&mut stream, "403 Forbidden");
+    }
+    let source_id = percent_decode(source_part);
+    let path = format!("/{}", percent_decode(path_part).trim_start_matches('/'));
+    if source_id.is_empty() || path.split('/').any(|part| part == "..") {
+        return write_status(&mut stream, "400 Bad Request");
+    }
+    let Some(state) = state_slot.lock().ok().and_then(|slot| slot.clone()) else {
+        return write_status(&mut stream, "503 Service Unavailable");
+    };
+    let driver = futures::executor::block_on(async {
+        let guard = state.lock().await;
+        guard.drivers.get(&source_id).cloned()
+    });
+    let Some(driver) = driver else {
+        return write_status(&mut stream, "404 Not Found");
+    };
+    let Some(total) = driver.file_size(&path) else {
+        return write_status(&mut stream, "404 Not Found");
+    };
+    let mime = mime_for_path(&path);
+    let (status, start, end) = match range {
+        Some(r) => match parse_range(r, total) {
+            Some((s, e)) if total > 0 => ("206 Partial Content", s, e),
+            _ => {
+                write!(
+                    stream,
+                    "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{total}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )?;
+                return Ok(());
+            }
+        },
+        None => ("200 OK", 0, total.saturating_sub(1)),
+    };
+    let len = if total == 0 { 0 } else { end - start + 1 };
+    let content_range = if status.starts_with("206") {
+        format!("Content-Range: bytes {start}-{end}/{total}\r\n")
+    } else {
+        String::new()
+    };
+    let mut reader: Box<dyn Read + Send> = if len == 0 {
+        Box::new(std::io::empty())
+    } else {
+        match driver.open_read_at(&path, start) {
+            Ok(r) => r,
+            Err(error) => {
+                eprintln!("[viewer http] remote media open failed path={path:?} error={error}");
+                return write_status(&mut stream, "502 Bad Gateway");
+            }
+        }
+    };
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\n{content_range}Content-Length: {len}\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+    )?;
+    copy_exact(&mut reader, &mut stream, len)
+    // Returning drops `reader`, which stops the SFTP read-ahead on a
+    // client disconnect or seek (write error above).
+}
+
+fn write_status(stream: &mut TcpStream, status: &str) -> std::io::Result<()> {
+    write!(
+        stream,
+        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
+/// Copies at most `len` bytes from `reader` in bounded chunks.
+fn copy_exact<R: Read + ?Sized, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    mut len: u64,
+) -> std::io::Result<()> {
+    let mut buf = vec![0u8; REMOTE_MEDIA_COPY_CHUNK];
+    while len > 0 {
+        let want = (len as usize).min(buf.len());
+        let n = reader.read(&mut buf[..want])?;
+        if n == 0 {
+            break;
+        }
+        writer.write_all(&buf[..n])?;
+        len -= n as u64;
+    }
     Ok(())
 }
 
@@ -652,7 +772,32 @@ fn mime_for_path(path: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::mime_for_path;
+    use super::{copy_exact, media_token, mime_for_path, parse_range};
+
+    #[test]
+    fn parse_range_clamps_open_ended_and_rejects_inverted() {
+        assert_eq!(parse_range("bytes=0-", 100), Some((0, 99)));
+        assert_eq!(parse_range("bytes=10-19", 100), Some((10, 19)));
+        assert_eq!(parse_range("bytes=90-500", 100), Some((90, 99)));
+        assert_eq!(parse_range("bytes=50-40", 100), None);
+    }
+
+    #[test]
+    fn copy_exact_stops_at_len_and_at_eof() {
+        let data: Vec<u8> = (0..=255u8).cycle().take(600_000).collect();
+        let mut out = Vec::new();
+        copy_exact(&mut &data[..], &mut out, 400_000).unwrap();
+        assert_eq!(out, data[..400_000]);
+        let mut out = Vec::new();
+        copy_exact(&mut &data[..10], &mut out, 400_000).unwrap();
+        assert_eq!(out.len(), 10);
+    }
+
+    #[test]
+    fn media_token_is_stable_and_nonempty() {
+        assert!(!media_token().is_empty());
+        assert_eq!(media_token(), media_token());
+    }
 
     #[test]
     fn mp3_has_audio_content_type() {
