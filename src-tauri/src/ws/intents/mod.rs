@@ -173,7 +173,8 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         | "ResolveViewerFile"
         | "ReadFileChunk"
         | "FindInViewerFile"
-        | "SetEmbeddedViewerActive" => viewer::handle(name, args, ctx).await,
+        | "SetEmbeddedViewerActive"
+        | "OpenInPlayer" => viewer::handle(name, args, ctx).await,
         "CompareFiles"
         | "GitViewDiff"
         | "GetCompareDiff"

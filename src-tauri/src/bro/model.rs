@@ -328,12 +328,21 @@ fn write_m3u_playlist(inputs: &[BroInputItem]) -> Result<String, String> {
         // Paths are already forward-slash normalised; strip any leading slash before
         // prepending the three-slash prefix so both Unix (/home/…) and Windows (C:/…)
         // produce valid file:/// URIs.
-        let uri = format!("file:///{}", input.path.trim_start_matches('/'));
+        // Stream URLs (remote fbro media) are already valid playlist entries.
+        let uri = if is_stream_url(&input.path) {
+            input.path.clone()
+        } else {
+            format!("file:///{}", input.path.trim_start_matches('/'))
+        };
         writeln!(file, "{uri}").map_err(|e| format!("Failed to write playlist: {e}"))?;
     }
     path.to_str()
         .map(|s| s.to_string())
         .ok_or_else(|| "Playlist path is not valid UTF-8".to_string())
+}
+
+fn is_stream_url(path: &str) -> bool {
+    path.starts_with("http://") || path.starts_with("https://")
 }
 
 fn missing_output_message(option: &BroOption) -> String {
@@ -355,4 +364,29 @@ fn missing_param_message(option: &BroOption, input_id: &str) -> String {
         .find(|input| input.id == input_id)
         .map(|input| format!("Missing required input: {}", input.label))
         .unwrap_or_else(|| format!("Missing required input: {input_id}"))
+}
+
+#[cfg(test)]
+mod playlist_tests {
+    use super::*;
+
+    fn item(path: &str) -> BroInputItem {
+        BroInputItem {
+            path: path.to_string(),
+            name: "movie.mkv".to_string(),
+            kind: "file".to_string(),
+        }
+    }
+
+    #[test]
+    fn playlist_keeps_stream_urls_and_wraps_local_paths() {
+        let playlist = write_m3u_playlist(&[
+            item("http://127.0.0.1:4000/__remote_media__/t/remote%3Ax/a.mkv"),
+            item("/tmp/b.mkv"),
+        ])
+        .unwrap();
+        let text = std::fs::read_to_string(playlist).unwrap();
+        assert!(text.contains("\nhttp://127.0.0.1:4000/__remote_media__/t/remote%3Ax/a.mkv\n"));
+        assert!(text.contains("\nfile:///tmp/b.mkv\n"));
+    }
 }

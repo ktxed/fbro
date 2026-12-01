@@ -11,4 +11,4 @@ pub use model::{
 };
 pub(crate) use probe::find_binary_on_path;
 pub(crate) use registry::list_bro_catalog;
-pub use registry::{launch_bro, list_bros};
+pub use registry::{launch_bro, launch_media_player, list_bros};

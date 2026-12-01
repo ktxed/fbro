@@ -180,5 +180,28 @@ pub fn launch_bro(
     cmd.spawn().map_err(|e| e.to_string())
 }
 
+/// Open one media file or stream URL in the best installed external player
+/// (mpv, then VLC). Returns the player's name.
+///
+/// `target` is a local path or an `http(s)://` stream URL; the player receives
+/// it through the same playlist file as Pass to Bro, never as a shell string.
+pub fn launch_media_player(target: &str, name: &str) -> Result<String, String> {
+    let input = BroInputItem {
+        path: target.to_string(),
+        name: name.to_string(),
+        kind: "file".to_string(),
+    };
+    let inputs = [input];
+    let player = list_bros(&inputs, None, None, false, false)
+        .into_iter()
+        .find(|bro| {
+            matches!(bro.option.name.to_ascii_lowercase().as_str(), "mpv" | "vlc")
+                && matches!(bro.launch, crate::bro::model::LaunchRecipe::Command { .. })
+        })
+        .ok_or_else(|| "No external media player found. Install mpv or VLC.".to_string())?;
+    launch_bro(&inputs, &player, None, &HashMap::new())?;
+    Ok(player.option.name)
+}
+
 #[cfg(test)]
 mod tests;

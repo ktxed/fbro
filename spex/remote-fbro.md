@@ -195,6 +195,80 @@ loopback file server, not the chunked WebSocket path:
 - Suffix ranges (`bytes=-N`) are answered `416`; media elements do not use them.
 - The frontend picks this path in `canUseDirect` from the `remote:` source
   prefix; remote images and PDFs keep using the WebSocket chunks.
+- Formats the embedded viewer cannot decode (Matroska on macOS, where WebKit's
+  AVFoundation has no demuxer; AVI, WMV, MPEG and FLV on every platform) show
+  a hint above the hex preview. `p` or the button sends
+  `OpenInPlayer { path, sourceId }`. For a `remote:` source the backend builds
+  the same loopback URL (`fileserver::remote_media_url`) and starts mpv, else
+  VLC, with it in the playlist file; local files pass their path. Failures
+  reply `Error` code `PLAYER_LAUNCH_FAILED` (no player installed, or a source
+  that is neither local nor remote fbro). The token stays valid only for the
+  running fbro process.
+
+### Consumption flow
+
+The **client** is the fbro that mounted the remote source and plays the file;
+the **host** is the paired peer that owns it. Only the client's loopback file
+server is reachable by the player. The host sees plain SFTP reads, and no
+media-specific traffic.
+
+Embedded viewer (formats the webview decodes):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Viewer (client FE)
+    participant B as Client backend
+    participant FS as Client file server (127.0.0.1)
+    participant D as SftpFsDriver (client)
+    participant H as Host fbro (SFTP)
+
+    V->>B: ViewFile / ViewerOpenFile (sourceId remote:…, path)
+    B-->>V: viewer URL with fsport + fstoken
+    Note over V: canUseDirect → remote source and playable media
+    V->>FS: GET /__remote_media__/{token}/{sourceId}/{path}<br/>Range: bytes=0-
+    FS->>FS: check token (403 if wrong), resolve driver
+    FS->>D: file_size(path)
+    D->>H: SFTP stat
+    H-->>D: size
+    FS->>D: open_read_at(path, start)
+    D->>H: SFTP reads, 16 × 256 KiB read-ahead
+    FS-->>V: 206 Partial Content + bytes (bounded by range)
+    V->>FS: seek: new request, Range: bytes=N-
+    Note over FS,D: closing the old connection drops the reader,<br/>which stops its read-ahead
+    FS->>D: open_read_at(path, N)
+    D->>H: SFTP reads from N
+    FS-->>V: 206 Partial Content
+```
+
+External player (formats the webview cannot decode):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as Viewer (client FE)
+    participant B as Client backend
+    participant P as mpv / VLC
+    participant FS as Client file server (127.0.0.1)
+    participant D as SftpFsDriver (client)
+    participant H as Host fbro (SFTP)
+
+    Note over V: needsExternalPlayer → hint above the hex preview
+    V->>B: OpenInPlayer { path, sourceId }
+    B->>B: remote_media_url(port, sourceId, path)
+    B->>B: launch_media_player: first mpv, else VLC,<br/>URL written to the playlist file
+    alt no player, or source neither local nor remote
+        B-->>V: Error PLAYER_LAUNCH_FAILED
+    else player started
+        B->>P: spawn with the playlist file
+        P->>FS: GET /__remote_media__/{token}/{sourceId}/{path}
+        FS->>D: file_size, open_read_at
+        D->>H: SFTP stat and reads
+        FS-->>P: 200 / 206 + bytes
+        P->>FS: seek: Range: bytes=N-
+        FS-->>P: 206 Partial Content
+    end
+```
 
 ## 4. Resumable transfers
 

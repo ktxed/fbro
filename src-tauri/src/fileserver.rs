@@ -32,6 +32,32 @@ pub fn media_token() -> &'static str {
     TOKEN.get_or_init(|| uuid::Uuid::new_v4().simple().to_string())
 }
 
+/// Loopback URL that streams `path` from the remote source `source_id`.
+/// External players read it with Range requests, like the embedded viewer.
+pub fn remote_media_url(port: u16, source_id: &str, path: &str) -> String {
+    fn enc(part: &str) -> String {
+        part.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            })
+            .collect()
+    }
+    let path = path
+        .trim_start_matches('/')
+        .split('/')
+        .map(enc)
+        .collect::<Vec<_>>()
+        .join("/");
+    format!(
+        "http://127.0.0.1:{port}/__remote_media__/{}/{}/{path}",
+        media_token(),
+        enc(source_id)
+    )
+}
+
 /// In-memory thumbnail LRU cache, keyed by (path, size, mtime_secs).
 /// Capped by entry count; thumbnails are tens of KB each.
 pub struct ThumbCache {
@@ -772,7 +798,7 @@ fn mime_for_path(path: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_exact, media_token, mime_for_path, parse_range};
+    use super::{copy_exact, media_token, mime_for_path, parse_range, remote_media_url};
 
     #[test]
     fn parse_range_clamps_open_ended_and_rejects_inverted() {
@@ -791,6 +817,13 @@ mod tests {
         let mut out = Vec::new();
         copy_exact(&mut &data[..10], &mut out, 400_000).unwrap();
         assert_eq!(out.len(), 10);
+    }
+
+    #[test]
+    fn remote_media_url_encodes_source_and_path_segments() {
+        let url = remote_media_url(4000, "remote:a b", "/Movies/Café #1.mkv");
+        assert!(url.starts_with("http://127.0.0.1:4000/__remote_media__/"));
+        assert!(url.ends_with("/remote%3Aa%20b/Movies/Caf%C3%A9%20%231.mkv"));
     }
 
     #[test]

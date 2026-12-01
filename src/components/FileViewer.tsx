@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, useId, useImperativeHandle, type Ref } from "react";
-import { IconArrowsMaximize } from "@tabler/icons-react";
+import { IconArrowsMaximize, IconPlayerPlay } from "@tabler/icons-react";
+import { MnemonicLabel } from "./MnemonicLabel";
 import { resolveWsUrl, WsClient } from "../ws/client";
 import type { BEMessage, FileChunkMessage, MarkdownPreviewMessage, ViewerFileChangedMessage, ViewerFindMatch, ViewerFindResultsMessage, StateSnapshotMessage, StatePatchMessage } from "../ws/types";
 import { applyZoom, nextZoomSize, DEFAULT_FONT_SIZE } from "../utils/zoom";
@@ -7,7 +8,7 @@ import { ImageViewer, IMAGE_LIMIT } from "../viewers/ImageViewer";
 import { hexDecode, detectBinary } from "../viewers/utils";
 import { ViewerLoading } from "../viewers/ViewerLoading";
 import { detectRenderer, isHeicExt, isImageExt, isMdExt, isVideoExt, isAudioExt } from "../viewers/media";
-import { DirectFileViewer, canUseDirect } from "../viewers/DirectFileViewer";
+import { DirectFileViewer, canUseDirect, needsExternalPlayer } from "../viewers/DirectFileViewer";
 import { isMac } from "../utils/platform";
 import { isArchiveSourceId, isRemoteSourceId } from "../utils/sourceId";
 import { useInputHistory } from "../hooks/useInputHistory";
@@ -340,6 +341,12 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   const hostRef = useRef({ blocked, onClose, onMaximize, onTitleChange });
   hostRef.current = { blocked, onClose, onMaximize, onTitleChange };
   const toggleMaximize = () => hostRef.current.onMaximize?.();
+  const openInPlayer = () => {
+    clientRef.current?.sendIntent("OpenInPlayer", undefined, {
+      path: curPathRef.current,
+      sourceId: curSourceIdRef.current,
+    });
+  };
 
   useEffect(() => {
     if (!quick) rootRef.current?.focus({ preventScroll: true });
@@ -1120,6 +1127,11 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
         clientRef.current?.sendIntent("ViewerNavigate", undefined, { panelId, direction: "next" });
         return;
       }
+      if (!quick && !ctrl && !e.altKey && !e.shiftKey && isLetterKey(e, "p") && needsExternalPlayer(filenameRef.current)) {
+        e.preventDefault();
+        openInPlayer();
+        return;
+      }
       if (!quick && !ctrl && !e.altKey && isLetterKey(e, "k") && !e.shiftKey) {
         e.preventDefault();
         setNavError(null);
@@ -1672,6 +1684,21 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
           </button>
         </div>
       </div>}
+
+      {needsExternalPlayer(curFilename) && (
+        <div className="viewer__player-hint" role="note">
+          <span>This video format cannot be played in the viewer.</span>
+          <button
+            type="button"
+            className="viewer__mode-btn"
+            onClick={openInPlayer}
+            aria-keyshortcuts="P"
+            data-testid="viewer-open-in-player"
+          >
+            <IconPlayerPlay size={14} aria-hidden /> <MnemonicLabel text="Play in mpv/VLC" mnemonic="p" />
+          </button>
+        </div>
+      )}
 
       <div className="viewer__body" ref={bodyRef}>
         {pendingNavigation > 0 && <ViewerLoading />}

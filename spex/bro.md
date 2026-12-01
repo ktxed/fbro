@@ -521,6 +521,12 @@ Current launch forms:
 * built-in `Fedup Bro`: backend job that scans a global selection for exact duplicate files and returns a structured report
 * built-in `Copy Paths`: BE writes the resolved input paths, one per line, to the system clipboard, publishes a "Copied <what>" notification, and replies `TextClipboardWritten { what }` ("full path" / "N full paths"); the reply does not produce another toast. A clipboard failure replies `Error` with `BRO_LAUNCH_FAILED` and publishes error feedback through the [notification service](notifications.md).
 
+Viewer "Play in mpv/VLC" (`OpenInPlayer`) reuses these recipes without a bro
+request: `bro::launch_media_player` takes the first discovered mpv, else VLC,
+and passes one playlist entry. Entries starting with `http://` or `https://`
+(remote fbro stream URLs) are written verbatim; all others become `file:///`
+URIs. Pass to Bro itself still rejects remote sources.
+
 ### 6.3 `fnf` contract
 
 After `fnf` launch:

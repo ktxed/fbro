@@ -8,15 +8,21 @@ import { ZoomableImage } from "./ZoomableImage";
 
 export const IMAGE_DIRECT_LIMIT = 10 * 1024 * 1024; // 10 MiB — baseline when ludicrous mode is off
 
-// macOS WebKit's <video> uses AVFoundation, which has no Matroska demuxer.
-// Skipping direct mode lets the viewer fall through to its hex preview.
+// Containers the embedded <video> cannot decode. macOS WebKit's AVFoundation
+// has no Matroska demuxer; no supported webview plays AVI or WMV. The viewer
+// shows a hint to open the file in mpv/VLC (also for remote fbro files, which
+// are streamed to the player) above its hex preview.
 const MAC_UNSUPPORTED_VIDEO_EXTS = new Set(["mkv"]);
+const UNSUPPORTED_VIDEO_EXTS = new Set(["avi", "wmv", "mpg", "mpeg", "flv"]);
 
 function isPlayableVideo(filename: string): boolean {
-  if (!isVideoExt(filename)) return false;
-  if (!isMac) return true;
+  return isVideoExt(filename) && !needsExternalPlayer(filename);
+}
+
+/** Video the embedded viewer cannot decode on this platform; offer an external player instead. */
+export function needsExternalPlayer(filename: string): boolean {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
-  return !MAC_UNSUPPORTED_VIDEO_EXTS.has(ext);
+  return UNSUPPORTED_VIDEO_EXTS.has(ext) || (isMac && MAC_UNSUPPORTED_VIDEO_EXTS.has(ext));
 }
 
 export function canUseDirect(

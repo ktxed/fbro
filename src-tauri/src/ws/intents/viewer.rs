@@ -64,7 +64,53 @@ pub(crate) async fn handle(name: &str, args: &Value, ctx: &mut IntentContext<'_>
         "ReadFileChunk" => read_file_chunk(args, ctx).await,
         "FindInViewerFile" => find_in_viewer_file(args, ctx).await,
         "SetEmbeddedViewerActive" => set_embedded_viewer_active(args, ctx).await,
+        "OpenInPlayer" => open_in_player(args, ctx).await,
         _ => {}
+    }
+}
+
+/// Open the viewed media file in an external player. Remote fbro files are
+/// handed over as a loopback stream URL, since the player needs no local copy.
+async fn open_in_player(args: &Value, ctx: &mut IntentContext<'_>) {
+    let path = arg_str(args, "path").unwrap_or("").to_string();
+    let source_id = arg_str(args, "sourceId").unwrap_or("").to_string();
+    if path.is_empty() {
+        return;
+    }
+    let (port, is_local) = {
+        let state = ctx.state.lock().await;
+        (state.file_server_port, state.drivers.get(&source_id).map(|d| d.is_local()))
+    };
+    let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+    let target = if source_id.starts_with("remote:") {
+        if port == 0 {
+            String::new()
+        } else {
+            crate::fileserver::remote_media_url(port, &source_id, &path)
+        }
+    } else if is_local.unwrap_or(true) {
+        path
+    } else {
+        String::new()
+    };
+    let result = if target.is_empty() {
+        Err("This source cannot be opened in an external player.".to_string())
+    } else {
+        tokio::task::spawn_blocking(move || crate::bro::launch_media_player(&target, &name))
+            .await
+            .unwrap_or_else(|e| Err(format!("Launch task panicked: {e}")))
+    };
+    if let Err(message) = result {
+        eprintln!("[viewer] open in player failed: {message}");
+        let _ = ctx
+            .send_feedback(ServerMessage::Error {
+                timestamp: now(),
+                code: "PLAYER_LAUNCH_FAILED".into(),
+                message,
+                recoverable: true,
+                extra: None,
+            })
+            .await;
     }
 }
 

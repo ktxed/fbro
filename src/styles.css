@@ -5497,6 +5497,18 @@ textarea,
   margin: 0 0 4px;
 }
 
+.viewer__player-hint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: var(--font-size);
+  color: var(--text);
+  background: var(--bg-header);
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+
 .viewer__nav-error-hint {
   color: var(--text-dim);
 }
