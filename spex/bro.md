@@ -448,7 +448,7 @@ Linux:
 macOS:
 
 * native `mpv` from `PATH`
-* native `mpv` from discovered `.app` bundles
+* native `mpv` from common CLI dirs (Homebrew, MacPorts `/opt/local/bin`) and discovered `.app` bundles (`/Applications/mpv.app`, `/Applications/MacPorts/mpv.app`, `~/Applications/mpv.app`)
 * built-in `Fedup Bro`
 * native `7z`
 * native `tar`
@@ -469,7 +469,7 @@ Discovery rules:
 * version is best-effort and may fall back to `unknown`
 * `7z` is an external native dependency, not a bundled tool
 * `7z` probes native binaries in `PATH` with fallback order `7z`, `7zz`, `7za`, `7zr`
-* `7z` also probes common Homebrew install paths on macOS when GUI PATH resolution is thin
+* `7z` also probes common Homebrew and MacPorts (`/opt/local/bin`) install paths on macOS when GUI PATH resolution is thin
 * macOS media discovery is currently specialized only for `mpv`
 
 Operational note:

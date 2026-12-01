@@ -118,7 +118,10 @@ fn native_command_bro(
 }
 
 fn macos_mpv_bundle_candidates() -> Vec<String> {
-    let mut candidates = vec!["/Applications/mpv.app".to_string()];
+    let mut candidates = vec![
+        "/Applications/mpv.app".to_string(),
+        "/Applications/MacPorts/mpv.app".to_string(),
+    ];
     if let Ok(home) = std::env::var("HOME") {
         if !home.is_empty() {
             candidates.push(format!("{home}/Applications/mpv.app"));

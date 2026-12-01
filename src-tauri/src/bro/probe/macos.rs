@@ -18,7 +18,7 @@ pub(crate) fn macos_app_executable(bundle_path: &str, executable_name: &str) -> 
 
 pub(crate) fn macos_common_cli_candidates(binary_names: &[&str]) -> Vec<String> {
     let mut candidates = Vec::new();
-    for root in ["/opt/homebrew/bin", "/usr/local/bin"] {
+    for root in ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"] {
         for binary in binary_names {
             candidates.push(format!("{root}/{binary}"));
         }
