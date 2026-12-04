@@ -59,6 +59,7 @@ export async function runDiffFlow(browser, observer) {
       const input = browser.$('[data-testid="viewer-find-input"]');
       await input.waitForExist({ timeout: 3000 });
       // Letters typed into the bar are text, not diff shortcuts (w = word wrap).
+      // Reopening selects the previous query ("zzz"), so typing replaces it.
       await browser.keys("new file");
       const count = () => browser.$(".viewer__find-count").getText();
       const active = () => browser.execute(() => document.querySelectorAll(".viewer__find-match--active").length);

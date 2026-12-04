@@ -330,7 +330,12 @@ export function DiffViewerApp({ requestId, windowLabel, initialColorScheme }: Di
       : `${Math.min(findIdx + 1, findTotal)} / ${findTotal}`;
 
   const focusFindInput = () => {
-    setTimeout(() => findHistory.inputRef.current?.focus(), 0);
+    // Select the previous query so typing replaces it instead of appending.
+    setTimeout(() => {
+      const input = findHistory.inputRef.current as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    }, 0);
   };
 
   useEffect(() => {

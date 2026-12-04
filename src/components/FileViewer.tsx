@@ -970,7 +970,12 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
 
   // Focus input when find opens, close when switching to non-text mode
   useEffect(() => {
-    if (findOpen) setTimeout(() => (findHistory.inputRef as React.RefObject<HTMLInputElement>).current?.focus(), 0);
+    // Select the previous query so typing replaces it instead of appending.
+    if (findOpen) setTimeout(() => {
+      const input = (findHistory.inputRef as React.RefObject<HTMLInputElement>).current;
+      input?.focus();
+      input?.select();
+    }, 0);
   }, [findOpen]);
 
   useEffect(() => {
