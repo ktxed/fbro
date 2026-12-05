@@ -1246,7 +1246,6 @@ fn render_markdown(
     options.extension.strikethrough = true;
     options.extension.table = true;
     options.extension.tasklist = true;
-    options.extension.tagfilter = true;
     options.render.r#unsafe = false;
     // `data-sourcepos="line:col-line:col"` on rendered elements lets quick
     // preview follow the built-in editor's cursor line.

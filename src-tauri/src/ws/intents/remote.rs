@@ -480,6 +480,6 @@ mod remote_journal_tests {
         assert_eq!(event["phase"], "failed");
         assert_eq!(event["peerFingerprint"], "peer");
         assert_eq!(event["details"]["error"], "connection refused");
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM journal_events", [], |row| row.get::<_, u64>(0)).unwrap(), 1);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM journal_events", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
     }
 }

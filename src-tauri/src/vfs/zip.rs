@@ -45,7 +45,7 @@ impl DirTree {
                 Err(_) => continue,
             };
 
-            let raw_name = entry.name().to_string();
+            let raw_name = entry.name().map(|n| n.into_owned()).unwrap_or_else(|_| String::from_utf8_lossy(entry.name_raw()).into_owned());
             let is_dir = entry.is_dir();
             let size = entry.size(); // uncompressed
             let mtime = zip_mtime_to_epoch(&entry);
@@ -425,7 +425,7 @@ impl ZipFsDriver {
                 if raw.is_dir() {
                     continue;
                 }
-                raw.name().replace('\\', "/").trim_end_matches('/').to_string()
+                raw.name().map(|n| n.into_owned()).unwrap_or_else(|_| String::from_utf8_lossy(raw.name_raw()).into_owned()).replace('\\', "/").trim_end_matches('/').to_string()
             };
 
             let Some(dest_path) = want.get(&entry_name) else {

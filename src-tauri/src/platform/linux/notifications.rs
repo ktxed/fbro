@@ -83,7 +83,7 @@ mod tests {
         title: String,
         body: String,
         actions: Vec<String>,
-        hints: HashMap<String, zbus::zvariant::OwnedValue>,
+        hints: HashMap<String, zbus::OwnedVariant>,
         timeout: i32,
     }
 
@@ -100,7 +100,7 @@ mod tests {
             title: String,
             body: String,
             actions: Vec<String>,
-            hints: HashMap<String, zbus::zvariant::OwnedValue>,
+            hints: HashMap<String, zbus::OwnedVariant>,
             timeout: i32,
         ) -> u32 {
             self.0
@@ -129,11 +129,8 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let server = runtime().block_on(async {
             zbus::connection::Builder::session()
-                .unwrap()
                 .name("org.freedesktop.Notifications")
-                .unwrap()
                 .serve_at("/org/freedesktop/Notifications", FakeNotifications(tx))
-                .unwrap()
                 .build()
                 .await
                 .unwrap()

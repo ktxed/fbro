@@ -7,7 +7,7 @@ use crate::platform::appearance::{portal_color_scheme, SystemColorScheme};
 use futures_util::StreamExt;
 use std::time::Duration;
 use tokio::sync::watch;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 const PORTAL_BUS: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -60,7 +60,7 @@ pub async fn start(tx: watch::Sender<Option<SystemColorScheme>>) {
         let _connection = connection;
         while let Some(message) = signals.next().await {
             let Ok((namespace, key, value)) =
-                message.body().deserialize::<(String, String, OwnedValue)>()
+                message.body().deserialize::<(String, String, OwnedVariant)>()
             else {
                 continue;
             };
@@ -82,7 +82,7 @@ pub async fn start(tx: watch::Sender<Option<SystemColorScheme>>) {
 async fn read_color_scheme(proxy: &zbus::Proxy<'_>) -> Result<Option<SystemColorScheme>, String> {
     // `ReadOne` is portal interface v2; older portals only offer the
     // deprecated `Read`, which wraps the value in an extra variant.
-    let value: OwnedValue = match proxy.call("ReadOne", &(NAMESPACE, KEY)).await {
+    let value: OwnedVariant = match proxy.call("ReadOne", &(NAMESPACE, KEY)).await {
         Ok(value) => value,
         Err(read_one_error) => proxy
             .call("Read", &(NAMESPACE, KEY))
@@ -92,10 +92,10 @@ async fn read_color_scheme(proxy: &zbus::Proxy<'_>) -> Result<Option<SystemColor
     Ok(portal_value(&value).and_then(portal_color_scheme))
 }
 
-fn portal_value(value: &Value<'_>) -> Option<u32> {
+fn portal_value(value: &Variant<'_>) -> Option<u32> {
     match value {
-        Value::U32(value) => Some(*value),
-        Value::Value(inner) => portal_value(inner),
+        Variant::U32(value) => Some(*value),
+        Variant::Variant(inner) => portal_value(inner),
         _ => None,
     }
 }
@@ -107,9 +107,9 @@ mod tests {
 
     #[test]
     fn portal_value_unwraps_nested_variants() {
-        assert_eq!(portal_value(&Value::U32(1)), Some(1));
-        assert_eq!(portal_value(&Value::Value(Box::new(Value::U32(2)))), Some(2));
-        assert_eq!(portal_value(&Value::Str("dark".into())), None);
+        assert_eq!(portal_value(&Variant::U32(1)), Some(1));
+        assert_eq!(portal_value(&Variant::Variant(Box::new(Variant::U32(2)))), Some(2));
+        assert_eq!(portal_value(&Variant::Str("dark".into())), None);
     }
 
     struct FakeSettings(Arc<Mutex<u32>>);
@@ -117,11 +117,11 @@ mod tests {
     #[zbus::interface(name = "org.freedesktop.portal.Settings")]
     impl FakeSettings {
         #[zbus(name = "ReadOne")]
-        fn read_one(&self, namespace: &str, key: &str) -> zbus::fdo::Result<OwnedValue> {
+        fn read_one(&self, namespace: &str, key: &str) -> zbus::fdo::Result<OwnedVariant> {
             if namespace != NAMESPACE || key != KEY {
                 return Err(zbus::fdo::Error::Failed("not found".into()));
             }
-            Ok(OwnedValue::from(*self.0.lock().unwrap()))
+            Ok(OwnedVariant::from(*self.0.lock().unwrap()))
         }
 
         #[zbus(signal, name = "SettingChanged")]
@@ -129,7 +129,7 @@ mod tests {
             emitter: &zbus::object_server::SignalEmitter<'_>,
             namespace: &str,
             key: &str,
-            value: Value<'_>,
+            value: Variant<'_>,
         ) -> zbus::Result<()>;
     }
 
@@ -140,11 +140,8 @@ mod tests {
         assert_eq!(std::env::var("FBRO_APPEARANCE_TEST_BUS").as_deref(), Ok("1"));
         let value = Arc::new(Mutex::new(1u32));
         let server = zbus::connection::Builder::session()
-            .unwrap()
             .name(PORTAL_BUS)
-            .unwrap()
             .serve_at(PORTAL_PATH, FakeSettings(value.clone()))
-            .unwrap()
             .build()
             .await
             .unwrap();
@@ -160,11 +157,11 @@ mod tests {
             .unwrap();
         let emitter = iface.signal_emitter();
         // Unrelated keys are ignored.
-        FakeSettings::setting_changed(emitter, NAMESPACE, "accent-color", Value::U32(2))
+        FakeSettings::setting_changed(emitter, NAMESPACE, "accent-color", Variant::U32(2))
             .await
             .unwrap();
         *value.lock().unwrap() = 2;
-        FakeSettings::setting_changed(emitter, NAMESPACE, KEY, Value::U32(2))
+        FakeSettings::setting_changed(emitter, NAMESPACE, KEY, Variant::U32(2))
             .await
             .unwrap();
         tokio::time::timeout(Duration::from_secs(2), rx.changed())

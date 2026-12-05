@@ -61,9 +61,9 @@ pub fn load_or_generate(path: &Path) -> io::Result<Identity> {
 }
 
 fn generate() -> SigningKey {
-    use rand::RngCore;
+    use rand::Rng;
     let mut seed = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut seed);
+    rand::rng().fill_bytes(&mut seed);
     SigningKey::from_bytes(&seed)
 }
 

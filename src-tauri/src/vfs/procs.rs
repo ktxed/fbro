@@ -60,7 +60,7 @@ fn process_detail(path: &str) -> Result<Vec<u8>, VfsError> {
         .ok_or_else(|| VfsError::NotFound(format!("Cannot parse PID from: {path}")))?;
 
     let mut sys = System::new_all();
-    sys.refresh_processes();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
     let proc = sys
         .process(Pid::from_u32(pid_val))
@@ -68,7 +68,7 @@ fn process_detail(path: &str) -> Result<Vec<u8>, VfsError> {
 
     let mut text = String::new();
     text.push_str(&format!("PID:         {}\n", pid_val));
-    text.push_str(&format!("Name:        {}\n", proc.name()));
+    text.push_str(&format!("Name:        {}\n", proc.name().to_string_lossy()));
     text.push_str(&format!("Status:      {:?}\n", proc.status()));
     text.push_str(&format!("CPU usage:   {:.2}%\n", proc.cpu_usage()));
     text.push_str(&format!("Memory:      {} KiB\n", proc.memory() / 1024));
@@ -85,7 +85,7 @@ fn process_detail(path: &str) -> Result<Vec<u8>, VfsError> {
     if let Some(gid) = proc.group_id() {
         text.push_str(&format!("Group ID:    {}\n", *gid));
     }
-    let cmd = proc.cmd().join(" ");
+    let cmd = proc.cmd().iter().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ");
     text.push_str(&format!("Command:     {}\n", cmd));
     text.push_str(&format!(
         "Executable:  {}\n",
@@ -143,13 +143,13 @@ impl VfsDriver for ProcsDriver {
         _show_hidden: bool,
     ) -> Result<Vec<VfsEntry>, VfsError> {
         let mut sys = System::new_with_specifics(
-            RefreshKind::new().with_processes(ProcessRefreshKind::everything()),
+            RefreshKind::nothing().with_processes(ProcessRefreshKind::everything()),
         );
         // First refresh creates new ProcessInner entries with old_stime/old_utime = 0.
         // A second refresh sets those baselines; the sleep + third refresh computes the delta.
-        sys.refresh_processes_specifics(ProcessRefreshKind::new().with_cpu());
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu());
         std::thread::sleep(MINIMUM_CPU_UPDATE_INTERVAL);
-        sys.refresh_processes_specifics(ProcessRefreshKind::new().with_cpu());
+        sys.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu());
 
         let num_cpus = sys.cpus().len().max(1) as f32;
         let filter_lower = filter.map(|f| f.value.to_lowercase());
@@ -218,7 +218,7 @@ impl VfsDriver for ProcsDriver {
             .ok_or_else(|| VfsError::NotFound(format!("Cannot parse PID from: {path}")))?;
 
         let mut sys = System::new_all();
-        sys.refresh_processes();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
 
         let proc = sys
             .process(Pid::from_u32(pid_val))
@@ -254,7 +254,7 @@ impl VfsDriver for ProcsDriver {
             return false;
         };
         let mut sys = System::new();
-        sys.refresh_processes();
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
         sys.process(Pid::from_u32(pid_val)).is_some()
     }
 
@@ -284,7 +284,7 @@ impl ProcsDriver {
             .values()
             .filter_map(|proc| {
                 let pid = proc.pid();
-                let name = proc.name().to_string();
+                let name = proc.name().to_string_lossy().into_owned();
 
                 let chain = build_pid_chain(sys, pid);
                 let chain_str = chain
@@ -368,7 +368,7 @@ impl ProcsDriver {
                 }
 
                 let pid = proc.pid();
-                let name = proc.name().to_string();
+                let name = proc.name().to_string_lossy().into_owned();
                 let entry_name = format!("{} - {name}", pid.as_u32());
 
                 if let Some(needle) = filter_lower {

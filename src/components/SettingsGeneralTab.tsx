@@ -224,6 +224,7 @@ export function SettingsGeneralTab({ general, client }: SettingsGeneralTabProps)
             className="settings-notifications-tooltip" place="bottom-start" positionStrategy="fixed"
             border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)"
             clickable delayShow={0} delayHide={100}
+            openEvents={{ mouseenter: true, focus: true }}
             isOpen={notificationHelpOpen} setIsOpen={setNotificationHelpOpen}
             globalCloseEvents={{ clickOutsideAnchor: true }}>
             {!general.supportsOsNotifications && general.osNotificationPlatform === "macos" && (

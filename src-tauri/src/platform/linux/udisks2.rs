@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tokio::sync::mpsc;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 use zbus::Connection;
 
 use crate::platform::{EjectAction, EjectInfo, VolumeInfo};
@@ -175,7 +175,7 @@ impl UDisks2 {
             .await
             .map_err(|e| format!("proxy creation failed: {e}"))?;
 
-        let options: HashMap<&str, Value<'_>> = HashMap::new();
+        let options: HashMap<&str, Variant<'_>> = HashMap::new();
         let reply: String = proxy.call("Mount", &(options,)).await.map_err(|e| {
             // Extract the human-readable D-Bus error message
             format!("{e}")
@@ -228,7 +228,7 @@ impl UDisks2 {
                 let path = ObjectPath::try_from(drive).map_err(|e| format!("Invalid drive: {e}"))?;
                 let proxy = zbus::Proxy::new(&self.connection, UDISKS2_BUS, path, DRIVE_IFACE)
                     .await.map_err(|e| format!("Drive proxy: {e}"))?;
-                let options: HashMap<&str, Value<'_>> = HashMap::new();
+                let options: HashMap<&str, Variant<'_>> = HashMap::new();
                 proxy.call::<_, _, ()>(method, &(options,)).await
                     .map_err(|e| format!("Eject drive: {e}"))
             }
@@ -239,7 +239,7 @@ impl UDisks2 {
         let path = ObjectPath::try_from(block_path).map_err(|e| format!("Invalid volume: {e}"))?;
         let proxy = zbus::Proxy::new(&self.connection, UDISKS2_BUS, path, FS_IFACE)
             .await.map_err(|e| format!("Filesystem proxy: {e}"))?;
-        let options: HashMap<&str, Value<'_>> = HashMap::new();
+        let options: HashMap<&str, Variant<'_>> = HashMap::new();
         proxy.call::<_, _, ()>("Unmount", &(options,)).await
             .map_err(|e| format!("Unmount volume: {e}"))
     }
@@ -256,9 +256,7 @@ impl UDisks2 {
             use futures_util::StreamExt;
             let proxy = match zbus::fdo::ObjectManagerProxy::builder(&conn1)
                 .destination(UDISKS2_BUS)
-                .unwrap()
                 .path(UDISKS2_PATH)
-                .unwrap()
                 .build()
                 .await
             {
@@ -290,12 +288,16 @@ impl UDisks2 {
             let rule = zbus::MatchRule::builder()
                 .msg_type(zbus::message::Type::Signal)
                 .sender(UDISKS2_BUS)
-                .unwrap()
                 .interface("org.freedesktop.DBus.Properties")
-                .unwrap()
                 .member("PropertiesChanged")
-                .unwrap()
                 .build();
+            let rule = match rule {
+                Ok(rule) => rule,
+                Err(e) => {
+                    eprintln!("[fbro] udisks2 PropertiesChanged match rule invalid: {e}");
+                    return;
+                }
+            };
 
             let mut stream = match zbus::MessageStream::for_match_rule(rule, &conn2, None).await {
                 Ok(s) => s,
@@ -309,7 +311,7 @@ impl UDisks2 {
                 // Check if it's about the Filesystem interface
                 if let Ok(body) = msg
                     .body()
-                    .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                    .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
                 {
                     if body.0 == FS_IFACE {
                         let _ = tx2.send(()).await;
@@ -323,11 +325,11 @@ impl UDisks2 {
 
     async fn get_managed_objects(
         &self,
-    ) -> Result<HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>, zbus::Error>
+    ) -> Result<HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>, zbus::Error>
     {
         let proxy = zbus::fdo::ObjectManagerProxy::builder(&self.connection)
-            .destination(UDISKS2_BUS)?
-            .path(UDISKS2_PATH)?
+            .destination(UDISKS2_BUS)
+            .path(UDISKS2_PATH)
             .build()
             .await?;
 
@@ -337,7 +339,7 @@ impl UDisks2 {
         Ok(objects
             .into_iter()
             .map(|(path, ifaces)| {
-                let ifaces_map: HashMap<String, HashMap<String, OwnedValue>> = ifaces
+                let ifaces_map: HashMap<String, HashMap<String, OwnedVariant>> = ifaces
                     .into_iter()
                     .map(|(iface, props)| (iface.to_string(), props))
                     .collect();
@@ -347,7 +349,7 @@ impl UDisks2 {
     }
 }
 
-type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
+type ManagedObjects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>>;
 
 fn is_user_visible_volume(mounted: bool, hint_system: bool, drive_removable: bool) -> bool {
     mounted || (!hint_system && drive_removable)
@@ -366,7 +368,7 @@ fn mount_display_name(mount_point: &str) -> String {
         .to_string()
 }
 
-fn drive_is_removable(block: &HashMap<String, OwnedValue>, objects: &ManagedObjects) -> bool {
+fn drive_is_removable(block: &HashMap<String, OwnedVariant>, objects: &ManagedObjects) -> bool {
     let Some(drive_path) = prop_object_path(block, "Drive") else {
         return false;
     };
@@ -380,7 +382,7 @@ fn drive_is_removable(block: &HashMap<String, OwnedValue>, objects: &ManagedObje
     prop_bool(drive, "Removable").unwrap_or(false)
 }
 
-fn drive_props<'a>(drive_path: &str, objects: &'a ManagedObjects) -> Option<&'a HashMap<String, OwnedValue>> {
+fn drive_props<'a>(drive_path: &str, objects: &'a ManagedObjects) -> Option<&'a HashMap<String, OwnedVariant>> {
     objects.iter()
         .find(|(path, _)| path.as_str() == drive_path)
         .and_then(|(_, interfaces)| interfaces.get(DRIVE_IFACE))
@@ -393,7 +395,7 @@ enum DriveRemovalMethod {
     UnmountOnly,
 }
 
-fn drive_removal_method(drive: &HashMap<String, OwnedValue>) -> Option<DriveRemovalMethod> {
+fn drive_removal_method(drive: &HashMap<String, OwnedVariant>) -> Option<DriveRemovalMethod> {
     if prop_bool(drive, "CanPowerOff").unwrap_or(false) {
         return Some(DriveRemovalMethod::PowerOff);
     }
@@ -407,7 +409,7 @@ fn drive_removal_method(drive: &HashMap<String, OwnedValue>) -> Option<DriveRemo
     prop_bool(drive, "Ejectable").unwrap_or(false).then_some(DriveRemovalMethod::Eject)
 }
 
-fn eject_info(block: &HashMap<String, OwnedValue>, objects: &ManagedObjects) -> Option<EjectInfo> {
+fn eject_info(block: &HashMap<String, OwnedVariant>, objects: &ManagedObjects) -> Option<EjectInfo> {
     let drive_id = prop_object_path(block, "Drive")?;
     let drive = drive_props(&drive_id, objects)?;
     if !prop_bool(drive, "Removable").unwrap_or(false) {
@@ -432,21 +434,21 @@ fn eject_info(block: &HashMap<String, OwnedValue>, objects: &ManagedObjects) -> 
 
 // ── Property extraction helpers ─────────────────────────────────────────────
 
-fn prop_string(props: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn prop_string(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     props
         .get(key)
         .and_then(|v| <&str>::try_from(v).ok().map(|s| s.to_string()))
 }
 
-fn prop_bool(props: &HashMap<String, OwnedValue>, key: &str) -> Option<bool> {
+fn prop_bool(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<bool> {
     props.get(key).and_then(|v| bool::try_from(v).ok())
 }
 
-fn prop_u64(props: &HashMap<String, OwnedValue>, key: &str) -> Option<u64> {
+fn prop_u64(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<u64> {
     props.get(key).and_then(|v| u64::try_from(v).ok())
 }
 
-fn prop_object_path(props: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
+fn prop_object_path(props: &HashMap<String, OwnedVariant>, key: &str) -> Option<String> {
     props
         .get(key)
         .and_then(|value| <&ObjectPath<'_>>::try_from(value).ok())
@@ -454,7 +456,7 @@ fn prop_object_path(props: &HashMap<String, OwnedValue>, key: &str) -> Option<St
 }
 
 /// Extract MountPoints property: Array of Array<byte> (null-terminated paths).
-fn prop_byte_array_list(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<String> {
+fn prop_byte_array_list(props: &HashMap<String, OwnedVariant>, key: &str) -> Vec<String> {
     let val = match props.get(key) {
         Some(v) => v,
         None => return vec![],
@@ -462,11 +464,11 @@ fn prop_byte_array_list(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<S
 
     // MountPoints is typed as aay (array of byte arrays) in D-Bus.
     // Each byte array is a null-terminated filesystem path.
-    if let Ok(array) = <&zbus::zvariant::Array>::try_from(val) {
+    if let Ok(array) = <&zbus::Array>::try_from(val) {
         array
             .iter()
             .filter_map(|item| {
-                if let Ok(inner) = <&zbus::zvariant::Array>::try_from(item) {
+                if let Ok(inner) = <&zbus::Array>::try_from(item) {
                     let bytes: Vec<u8> =
                         inner.iter().filter_map(|b| u8::try_from(b).ok()).collect();
                     // Strip trailing null byte
@@ -490,7 +492,7 @@ fn prop_byte_array_list(props: &HashMap<String, OwnedValue>, key: &str) -> Vec<S
 mod tests {
     use super::{drive_removal_method, eject_info, is_user_visible_volume, mount_display_name, DriveRemovalMethod, ManagedObjects, DRIVE_IFACE};
     use std::collections::HashMap;
-    use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Str};
+    use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Str};
 
     #[test]
     fn visibility_keeps_mounts_and_only_user_removable_unmounted_media() {
@@ -514,12 +516,12 @@ mod tests {
         let drive_path = "/org/freedesktop/UDisks2/drives/usb";
         let block = HashMap::from([(
             "Drive".to_string(),
-            OwnedValue::from(ObjectPath::try_from(drive_path).unwrap()),
+            OwnedVariant::from(ObjectPath::try_from(drive_path).unwrap()),
         )]);
         let objects = |removable: bool| -> ManagedObjects {
             let props = HashMap::from([
-                ("Removable".to_string(), OwnedValue::from(removable)),
-                ("CanPowerOff".to_string(), OwnedValue::from(true)),
+                ("Removable".to_string(), OwnedVariant::from(removable)),
+                ("CanPowerOff".to_string(), OwnedVariant::from(true)),
             ]);
             HashMap::from([(
                 OwnedObjectPath::try_from(drive_path).unwrap(),
@@ -536,14 +538,14 @@ mod tests {
     #[test]
     fn flash_card_without_power_off_uses_unmount_only() {
         let props = HashMap::from([
-            ("CanPowerOff".to_string(), OwnedValue::from(false)),
-            ("Ejectable".to_string(), OwnedValue::from(true)),
-            ("Media".to_string(), OwnedValue::from(Str::from("flash_sd"))),
+            ("CanPowerOff".to_string(), OwnedVariant::from(false)),
+            ("Ejectable".to_string(), OwnedVariant::from(true)),
+            ("Media".to_string(), OwnedVariant::from(Str::from("flash_sd"))),
         ]);
         assert_eq!(drive_removal_method(&props), Some(DriveRemovalMethod::UnmountOnly));
         let powered = HashMap::from([
-            ("CanPowerOff".to_string(), OwnedValue::from(true)),
-            ("Media".to_string(), OwnedValue::from(Str::from("flash_sd"))),
+            ("CanPowerOff".to_string(), OwnedVariant::from(true)),
+            ("Media".to_string(), OwnedVariant::from(Str::from("flash_sd"))),
         ]);
         assert_eq!(drive_removal_method(&powered), Some(DriveRemovalMethod::PowerOff));
     }

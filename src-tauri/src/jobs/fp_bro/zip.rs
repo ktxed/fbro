@@ -168,7 +168,7 @@ fn is_leap(y: i32) -> bool {
 }
 
 /// Append a Unix extended timestamp (0x5455) extra field with just the mtime.
-fn add_unix_timestamp(mut opts: FullFileOptions<'_>, secs: u64) -> FullFileOptions<'_> {
+fn add_unix_timestamp<'k, 'n>(mut opts: FullFileOptions<'k, 'n>, secs: u64) -> FullFileOptions<'k, 'n> {
     let mtime = secs.min(u32::MAX as u64) as u32;
     let payload: [u8; 5] = [
         0x01, // flags: modification time present
@@ -177,7 +177,7 @@ fn add_unix_timestamp(mut opts: FullFileOptions<'_>, secs: u64) -> FullFileOptio
         ((mtime >> 16) & 0xff) as u8,
         ((mtime >> 24) & 0xff) as u8,
     ];
-    let _ = opts.add_extra_data(0x5455, &payload, false);
+    let _ = opts.add_extra_field(0x5455, &payload, false);
     opts
 }
 
@@ -185,7 +185,7 @@ fn zip_file_options<'a>(
     password: Option<&'a str>,
     size: u64,
     params: &HashMap<String, String>,
-) -> FullFileOptions<'a> {
+) -> FullFileOptions<'a, 'static> {
     let level = params
         .get("compressionLevel")
         .and_then(|value| value.trim().parse::<i64>().ok())

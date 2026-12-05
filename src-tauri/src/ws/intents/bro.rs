@@ -1028,7 +1028,7 @@ async fn launch_selected_bro(args: &Value, ctx: &mut IntentContext<'_>) {
                 let result = tokio::task::spawn_blocking(move || {
                     use sysinfo::{Pid, System};
                     let mut sys = System::new_all();
-                    sys.refresh_processes();
+                    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
                     for input in &inputs {
                         let pid = input
                             .name
@@ -2130,11 +2130,11 @@ fn resolve_ranking_inputs(
         return resolve_inputs(panel, driver, target_path);
     }
 
-    use rand::seq::SliceRandom;
-    let mut rng = rand::thread_rng();
+    use rand::seq::IndexedRandom;
+    let mut rng = rand::rng();
     let inputs: Vec<BroInputItem> = panel
         .selection
-        .choose_multiple(&mut rng, RANKING_SAMPLE_LIMIT)
+        .sample(&mut rng, RANKING_SAMPLE_LIMIT)
         .copied()
         .filter_map(|index| entry_at_abs_index(panel, index))
         .filter(|entry| entry.name != "..")

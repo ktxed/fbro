@@ -41,6 +41,10 @@ import { usePanelFocusReturnOnRemoval } from "../hooks/useFocusReturn";
 import type { GitActivity } from "./gitActivity";
 import previewThrobberUrl from "../assets/win98-flag-throbber-64nn.gif";
 
+// react-tooltip 6 opens on focus only for keyboard focus; the panel moves focus
+// to inline buttons from script on arrow keys, so keep the v5 behaviour.
+const TOOLTIP_OPEN_EVENTS = { mouseenter: true, focus: true } as const;
+
 const ROW_HEIGHT = 22;
 const GRID_THUMB_SIZE = 128;
 const PREVIEW_THUMB_SIZE = 280;
@@ -2879,13 +2883,14 @@ export function Panel({
           )}
         </div>
       </div>
-      <Tooltip id="hidden-files" delayShow={0} />
-      <Tooltip id={`git-summary-${panelId}`} className="panel__git-tooltip" delayShow={120} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" />
-      <Tooltip id={`git-chip-${panelId}`} className="panel__git-tooltip" delayShow={120} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" />
-      <Tooltip id={`git-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" />
-      <Tooltip id={`file-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" />
+      <Tooltip id="hidden-files" delayShow={0} openEvents={TOOLTIP_OPEN_EVENTS} />
+      <Tooltip id={`git-summary-${panelId}`} className="panel__git-tooltip" delayShow={120} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
+      <Tooltip id={`git-chip-${panelId}`} className="panel__git-tooltip" delayShow={120} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
+      <Tooltip id={`git-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
+      <Tooltip id={`file-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
       <Tooltip
         ref={previewTooltipRef}
+        openEvents={TOOLTIP_OPEN_EVENTS}
         id={`file-inline-preview-${panelId}`}
         className="panel__file-preview-tooltip"
         delayShow={220}

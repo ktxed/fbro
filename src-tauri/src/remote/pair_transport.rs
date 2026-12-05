@@ -854,9 +854,9 @@ async fn read_frame<R: AsyncBufReadExt + Unpin>(r: &mut R) -> io::Result<Frame> 
 }
 
 fn random_nonce() -> [u8; 16] {
-    use rand::RngCore;
+    use rand::Rng;
     let mut n = [0u8; 16];
-    rand::thread_rng().fill_bytes(&mut n);
+    rand::rng().fill_bytes(&mut n);
     n
 }
 
