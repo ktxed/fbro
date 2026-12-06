@@ -40,6 +40,29 @@ no system `sshd` and no external `ssh`/`sftp` binary.
 - **Read-only by default:** a mounted remote source advertises `readOnly` and
   does not expose write capabilities (`DeleteSelection`, `NewFolder`, …).
 
+### Source menu
+
+Right-clicking a remote source in the source bar, or running `app.source_menu`
+(Cmd/Ctrl+Shift+E) while it is the active panel's source, opens the source menu
+(`SourceContextMenu`) with:
+
+| Item | Effect |
+|---|---|
+| Force reconnect | `ReconnectRemoteSource {sourceId}` restarts that source's supervisor session. |
+| Sharing settings… | Closes the menu and opens Settings on the Sharing tab. |
+| Disconnect `<peer>` | `DisconnectRemotePeer {sourceId}` removes every source and driver of the same peer. |
+| Remove source | `RemoveRemoteSource {sourceId}` removes only that source and its driver. |
+
+`RemoveRemoteSource` is session-only and not persisted: the peer's other sources
+stay, and a later `ConnectRemotePeer`, `RetryLastPeer` or app restart re-adds
+the source because connecting registers everything the peer shares. It replies
+with the error `REMOTE_SOURCE_NOT_FOUND` for an unknown id, a non-remote source,
+or a source without a driver. It is a journaled command; reconnect and
+disconnect are not. Neither removal checks running jobs; a job fails on its next
+read. The menu therefore asks for a second activation of Disconnect/Remove while
+jobs are queued, running or awaiting a decision (Escape disarms it first, and it
+disarms itself after 4 s).
+
 ### Connection model
 
 - **Shared session** for browsing/listing/reads: a single persistent SFTP

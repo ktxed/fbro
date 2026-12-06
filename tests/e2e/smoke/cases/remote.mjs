@@ -18,6 +18,7 @@ import { waitFor } from "../wait.mjs";
 import { expectModalFocus } from "./modal-focus.mjs";
 import { verifyJobFiles } from "./job-files.mjs";
 import { verifyRemoteJournal } from "./remote-journal.mjs";
+import { runRemoteSourceMenu } from "./remote-source-menu.mjs";
 
 function tinyBmp() {
   const width = 2;
@@ -519,9 +520,8 @@ async function runRemoteFlowWithJournal(browserA, observerA, browserB, observerB
     label: "Sync Bro report-saved confirmation",
   });
 
-  observerB.sendIntent("DisconnectRemotePeer", undefined, { sourceId: remoteSource.id });
-  await waitFor(() => !observerB.state.sources[remoteSource.id],
-    { timeout: 10_000, label: "explicit remote disconnect removes mounted source" });
+  // Drives the source context menu, ending with its Disconnect action.
+  await runRemoteSourceMenu(browserB, observerB, "left", remoteSource);
   await waitFor(() => observerB.state.notifications.entries.some((entry) =>
     entry.message.startsWith("Remote fbro disconnected:") && entry.message.endsWith("(outgoing)")
     && entry.channels.includes("os")),

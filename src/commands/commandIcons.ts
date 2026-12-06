@@ -25,6 +25,7 @@ export const COMMAND_ICONS: Partial<Record<string, Icon>> = {
   "app.toggle_button_bar": IconLayoutBottombar,
   "app.install_fbro_command": IconTerminal2,
   "app.eject_source": IconDeviceUsb,
+  "app.source_menu": IconDots,
   "app.open_terminal": IconTerminal,
   "app.quit": IconLogout,
   "file.info": IconInfoCircle,

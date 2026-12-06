@@ -748,6 +748,16 @@ pub(crate) fn build_interactive_commands_for(
         Some("CreateNote"),
     ));
     commands.push(command("notes.open", "Notes", "Open Notes", vec![], Some("OpenNotes")));
+    // Source menu for the active panel's current source. Frontend-only: the
+    // menu dispatches store actions and sends intents, so no intent_name.
+    // Cmd/Cmd+Shift+E is unclaimed in the registry, so it is a safe default.
+    commands.push(command(
+        "app.source_menu",
+        "App",
+        "Open Source Menu",
+        vec![mod_binding(mac, "e", true)],
+        None,
+    ));
     if platform != CommandPlatform::Windows {
         commands.push(command(
             "app.eject_source",

@@ -134,7 +134,9 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
 - The removable-source picker is a `ModalLayer` opened from the command
   palette or source context menu. Its native list control owns selection keys;
   Escape closes and restores focus. The source menu owns arrows, Enter, and
-  Escape while open.
+  Escape while open. `app.source_menu` (Cmd/Ctrl+Shift+E) opens it for the
+  active panel's source when that source is remote or removable; Escape first
+  disarms a pending Disconnect/Remove confirmation, then closes the menu.
 - The panel-chrome menu (`ChromeContextMenu`, right-click on a tab chip or a
   breadcrumb) is mouse-opened only — no binding yet. Once open it behaves like
   the source menu: it owns arrows, Home/End, Enter, and Escape, and closing it

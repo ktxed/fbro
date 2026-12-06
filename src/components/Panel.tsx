@@ -501,6 +501,19 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
             className={classes}
             tabIndex={-1}
             onClick={onClick}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              event.currentTarget.focus();
+              const rect = event.currentTarget.getBoundingClientRect();
+              dispatch({ type: "OPEN_SOURCE_MENU", menu: {
+                sourceId: src.id,
+                anchorLeft: rect.left,
+                anchorRight: rect.right,
+                anchorTop: rect.top,
+                anchorBottom: rect.bottom,
+              } });
+            }}
             title={title}
           >
             <IconNetwork size={13} className="panel__volume-btn-net" aria-hidden />

@@ -1249,6 +1249,23 @@
         "title": "Open Notes"
       },
       {
+        "bindings": [
+          {
+            "modes": [],
+            "strokes": [
+              {
+                "ctrl": true,
+                "key": "e",
+                "shift": true
+              }
+            ]
+          }
+        ],
+        "category": "App",
+        "id": "app.source_menu",
+        "title": "Open Source Menu"
+      },
+      {
         "bindings": [],
         "category": "App",
         "id": "app.eject_source",
@@ -2504,6 +2521,23 @@
         "title": "Open Notes"
       },
       {
+        "bindings": [
+          {
+            "modes": [],
+            "strokes": [
+              {
+                "key": "e",
+                "meta": true,
+                "shift": true
+              }
+            ]
+          }
+        ],
+        "category": "App",
+        "id": "app.source_menu",
+        "title": "Open Source Menu"
+      },
+      {
         "bindings": [],
         "category": "App",
         "id": "app.eject_source",
@@ -3756,6 +3790,23 @@
         "category": "Notes",
         "id": "notes.open",
         "title": "Open Notes"
+      },
+      {
+        "bindings": [
+          {
+            "modes": [],
+            "strokes": [
+              {
+                "ctrl": true,
+                "key": "e",
+                "shift": true
+              }
+            ]
+          }
+        ],
+        "category": "App",
+        "id": "app.source_menu",
+        "title": "Open Source Menu"
       }
     ]
   }

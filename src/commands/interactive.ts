@@ -44,6 +44,7 @@ export const GLOBAL_SHORTCUT_COMMAND_IDS = [
   "app.about",
   "app.install_fbro_command",
   "app.eject_source",
+  "app.source_menu",
   "panel.viewer.embed",
   "panel.navigate_source_root",
   "file.info",
@@ -536,6 +537,32 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
     case "app.eject_source":
       dispatch({ type: "OPEN_EJECT", eject: { sourceId: null, action: null, requestId: null, error: null } });
       return true;
+    case "app.source_menu": {
+      // Open the source menu for the active panel's current source, if that
+      // source has any menu items (remote or eject). The menu anchors at the
+      // volume button element for this source; focus is captured by the menu
+      // itself via useFocusReturn, so every close path returns focus to the
+      // volume button or active listing.
+      if (!focused) return false;
+      const sourceId = focused.panel.sourceId ?? "";
+      const source = state.sources[sourceId];
+      if (!source || (!source.eject && source.kind !== "remote")) return false;
+      const panelElement = document.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(focused.panelId)}"]`);
+      const volumeElement = panelElement?.querySelector<HTMLElement>(`[data-source-id="${CSS.escape(sourceId)}"]`);
+      const rect = volumeElement?.getBoundingClientRect();
+      if (!rect) return false;
+      dispatch({
+        type: "OPEN_SOURCE_MENU",
+        menu: {
+          sourceId,
+          anchorLeft: rect.left,
+          anchorRight: rect.right,
+          anchorTop: rect.top,
+          anchorBottom: rect.bottom,
+        },
+      });
+      return true;
+    }
     case "app.settings":
       dispatch({ type: "OPEN_SETTINGS", tab: "general" });
       return true;

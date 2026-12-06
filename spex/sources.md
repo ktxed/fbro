@@ -275,6 +275,10 @@ source that contains it. The only one today is the notes store's folder
 make one path reachable under two ids and lose features that require
 `kind == "filesystem"` (Git, sharing, global selections).
 
+Remote fbro sources expose the same source menu with Force reconnect, Sharing
+settings…, Disconnect and Remove source; see [Remote fbro](remote-fbro.md)
+("Source menu"). Remove source drops only that source for the session.
+
 Mounted removable volumes expose a right-click menu with **Unmount volume…**
 and, when the platform supports it, **Eject entire drive…**. The command
 palette opens the same source/action picker. Unmount affects only the selected

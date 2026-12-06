@@ -221,6 +221,7 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         "ConnectRemotePeer"
         | "DisconnectRemotePeer"
         | "ReconnectRemoteSource"
+        | "RemoveRemoteSource"
         | "RetryLastPeer" => remote::handle(name, args, ctx).await,
         unknown => eprintln!("[fbro] Unknown intent: {unknown}"),
     }
@@ -275,6 +276,7 @@ fn should_record_command(name: &str) -> bool {
             | "CancelJob"
             | "DeleteQueuedJob"
             | "StartSearch"
+            | "RemoveRemoteSource"
     )
 }
 
@@ -359,6 +361,14 @@ mod notification_journal_tests {
         let args = json!({ "jobId": "j1", "result": { "files": [1, 2, 3] } });
         assert_eq!(journal_args("SaveSyncReport", &args), json!({ "jobId": "j1" }));
         assert_eq!(journal_args("AddBookmark", &args), args);
+    }
+
+    #[test]
+    fn remote_source_removal_is_journaled_but_peer_disconnect_is_not() {
+        assert!(should_record_command("RemoveRemoteSource"));
+        for chatter in ["DisconnectRemotePeer", "ReconnectRemoteSource", "ConnectRemotePeer", "RetryLastPeer"] {
+            assert!(!should_record_command(chatter), "{chatter}");
+        }
     }
 }
 

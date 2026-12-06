@@ -605,7 +605,7 @@ export function Layout({ client, jobsViewOpen, onCloseJobsView, onOpenJobsView }
       {state.pendingContextMenu && (
         <ContextMenu client={client} menu={state.pendingContextMenu} />
       )}
-      {state.pendingSourceMenu && <SourceContextMenu menu={state.pendingSourceMenu} />}
+      {state.pendingSourceMenu && <SourceContextMenu client={client} menu={state.pendingSourceMenu} />}
       {state.pendingChromeMenu && <ChromeContextMenu client={client} menu={state.pendingChromeMenu} />}
       {state.pendingEject && <EjectModal client={client} />}
       {state.pendingGlobalSelectionAdd && (

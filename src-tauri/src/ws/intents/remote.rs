@@ -31,6 +31,7 @@ pub async fn handle(name: &str, args: &Value, ctx: &mut IntentContext<'_>) {
         "ConnectRemotePeer" => connect(args, ctx).await,
         "DisconnectRemotePeer" => disconnect(args, ctx).await,
         "ReconnectRemoteSource" => reconnect_source(args, ctx).await,
+        "RemoveRemoteSource" => remove_source(args, ctx).await,
         "RetryLastPeer" => retry_last_peer(args, ctx).await,
         other => eprintln!("[remote] unknown intent {other}"),
     }
@@ -371,6 +372,48 @@ async fn disconnect(args: &Value, ctx: &mut IntentContext<'_>) {
     push_sources_patch(ctx).await;
 }
 
+/// Remove one remote source and its driver. Returns false (and changes
+/// nothing) when `source_id` is not a remote source with a registered driver.
+/// Session-only removal (plan D1): nothing is persisted, so a later
+/// `ConnectRemotePeer`, `RetryLastPeer` or app restart re-adds the source.
+/// Dropping the driver `Arc` stops its supervisor.
+fn take_remote_source(
+    sources: &mut std::collections::HashMap<String, crate::state::Source>,
+    drivers: &mut std::collections::HashMap<String, std::sync::Arc<dyn crate::vfs::VfsDriver>>,
+    source_id: &str,
+) -> bool {
+    let is_remote = sources.get(source_id).is_some_and(|source| source.kind == "remote");
+    if !is_remote || !drivers.contains_key(source_id) {
+        return false;
+    }
+    sources.remove(source_id);
+    drivers.remove(source_id);
+    true
+}
+
+async fn remove_source(args: &Value, ctx: &mut IntentContext<'_>) {
+    let Some(source_id) = args.get("sourceId").and_then(Value::as_str) else {
+        send_error(ctx, "remote.remove.missing-source", "sourceId required").await;
+        return;
+    };
+    // Like `DisconnectRemotePeer`, the backend does not check jobs: a running
+    // job fails on its next read. The frontend confirms first when jobs are
+    // active (D5). Only this source is removed; the peer's others stay (D1).
+    let removed = {
+        let mut guard = ctx.state.lock().await;
+        let state = &mut *guard;
+        take_remote_source(&mut state.sources, &mut state.drivers, source_id)
+    };
+    if !removed {
+        send_error(ctx, "REMOTE_SOURCE_NOT_FOUND", "no remote source registered for that id").await;
+        return;
+    }
+    // Marks the source removed in the peer tracker so late supervisor
+    // statuses are rejected, and publishes the removal notification.
+    crate::notifications::remote::source_removed(ctx.state, source_id).await;
+    push_sources_patch(ctx).await;
+}
+
 fn build_driver(
     host: &str,
     port: u16,
@@ -481,5 +524,89 @@ mod remote_journal_tests {
         assert_eq!(event["peerFingerprint"], "peer");
         assert_eq!(event["details"]["error"], "connection refused");
         assert_eq!(conn.query_row("SELECT COUNT(*) FROM journal_events", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
+    }
+}
+
+#[cfg(test)]
+mod remote_remove_tests {
+    use super::take_remote_source;
+    use crate::state::Source;
+    use crate::vfs::{DirChild, VfsDriver, VfsEntry, VfsError};
+    use crate::ws::protocol::{FilterSpec, SortSpec};
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    /// Minimal fake driver — remote sources never expose local paths.
+    struct FakeRemoteDriver;
+    impl VfsDriver for FakeRemoteDriver {
+        fn as_any(&self) -> &dyn std::any::Any { self }
+        fn list(&self, _path: &str, _sort: &SortSpec, _filter: Option<&FilterSpec>, _show_hidden: bool) -> Result<Vec<VfsEntry>, VfsError> { Ok(vec![]) }
+        fn resolve_child(&self, _base: &str, _name: &str) -> String { String::new() }
+        fn parent_path(&self, _path: &str) -> Option<String> { None }
+        fn open_read(&self, _path: &str) -> Result<Box<dyn std::io::Read + Send>, VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn open_write(&self, _path: &str) -> Result<Box<dyn std::io::Write + Send>, VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn create_dir_all(&self, _path: &str) -> Result<(), VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn remove_file(&self, _path: &str) -> Result<(), VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn remove_dir_all(&self, _path: &str) -> Result<(), VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn exists(&self, _path: &str) -> bool { false }
+        fn file_size(&self, _path: &str) -> Option<u64> { None }
+        fn read_dir_entries(&self, _path: &str) -> Result<Vec<DirChild>, VfsError> { Err(VfsError::NotSupported("fake".into())) }
+        fn read_chunk(&self, _path: &str, _offset: u64, _size: usize) -> Result<Vec<u8>, VfsError> { Err(VfsError::NotSupported("fake".into())) }
+    }
+
+    fn remote_source(id: &str, peer: &str) -> Source {
+        Source {
+            id: id.to_string(),
+            name: format!("{id} @ {peer}"),
+            kind: "remote".to_string(),
+            supports: vec!["ListEntries".to_string()],
+            root_path: String::new(),
+            mounted: true,
+            device_path: None,
+            shadow: false,
+            icon_name: Some("network-server".to_string()),
+            sort_priority: 200,
+            read_only: true,
+            peer_id: Some(peer.to_string()),
+        }
+    }
+
+    #[test]
+    fn removing_one_source_leaves_siblings_and_their_drivers() {
+        let mut sources = HashMap::new();
+        let mut drivers = HashMap::new();
+        for id in ["remote:fp:alpha", "remote:fp:beta", "remote:fp:gamma"] {
+            sources.insert(id.to_string(), remote_source(id, "fp"));
+            drivers.insert(id.to_string(), Arc::new(FakeRemoteDriver) as Arc<dyn VfsDriver>);
+        }
+        assert!(take_remote_source(&mut sources, &mut drivers, "remote:fp:alpha"));
+        assert!(!sources.contains_key("remote:fp:alpha"));
+        assert!(!drivers.contains_key("remote:fp:alpha"));
+        assert_eq!(sources.len(), 2);
+        assert_eq!(drivers.len(), 2);
+        assert!(sources.contains_key("remote:fp:beta") && drivers.contains_key("remote:fp:beta"));
+        assert!(sources.contains_key("remote:fp:gamma") && drivers.contains_key("remote:fp:gamma"));
+    }
+
+    #[test]
+    fn unknown_or_non_remote_ids_are_rejected_without_changes() {
+        let mut sources = HashMap::new();
+        let mut drivers = HashMap::new();
+        sources.insert("remote:fp:alpha".to_string(), remote_source("remote:fp:alpha", "fp"));
+        drivers.insert("remote:fp:alpha".to_string(), Arc::new(FakeRemoteDriver) as Arc<dyn VfsDriver>);
+        let mut local = remote_source("filesystem:/home", "fp");
+        local.kind = "filesystem".to_string();
+        sources.insert("filesystem:/home".to_string(), local);
+        drivers.insert("filesystem:/home".to_string(), Arc::new(FakeRemoteDriver) as Arc<dyn VfsDriver>);
+
+        assert!(!take_remote_source(&mut sources, &mut drivers, "remote:fp:missing"));
+        assert!(!take_remote_source(&mut sources, &mut drivers, "filesystem:/home"));
+        assert_eq!(sources.len(), 2);
+        assert_eq!(drivers.len(), 2);
+
+        // A remote source without a registered driver is rejected and kept.
+        drivers.remove("remote:fp:alpha");
+        assert!(!take_remote_source(&mut sources, &mut drivers, "remote:fp:alpha"));
+        assert!(sources.contains_key("remote:fp:alpha"));
     }
 }

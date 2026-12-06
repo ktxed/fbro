@@ -3478,6 +3478,12 @@ textarea,
   color: var(--text);
 }
 
+.context-menu__item--armed,
+.context-menu__item--armed.context-menu__item--active {
+  background: color-mix(in srgb, var(--text-danger) 26%, var(--bg-panel));
+  color: var(--text);
+}
+
 .context-menu__separator {
   height: 1px;
   background: var(--border);
