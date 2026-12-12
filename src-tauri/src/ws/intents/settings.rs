@@ -184,6 +184,8 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
     // Button-bar keys change the default bindings of the command registry.
     let mut commands_changed = false;
     let mut commands_patch = None;
+    // A larger minimum panel width can push the divider back inside bounds.
+    let mut panel_split_changed = false;
 
     let (gui_senders, viewer_senders) = {
         let mut state_guard = ctx.state.lock().await;
@@ -232,6 +234,21 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                     return;
                 };
                 state_guard.settings.general.show_button_bar = v;
+            }
+            "panelMinWidthPercent" => {
+                let Some(v) = value.as_i64() else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, "panelMinWidthPercent must be an integer").await;
+                    return;
+                };
+                let min = crate::state::settings::normalize_panel_min_width(v);
+                state_guard.settings.general.panel_min_width_percent = min;
+                let split =
+                    crate::state::settings::snap_panel_split(i64::from(state_guard.panel_split_percent), min);
+                if split != state_guard.panel_split_percent {
+                    state_guard.panel_split_percent = split;
+                    panel_split_changed = true;
+                }
             }
             "rememberWindowState" => {
                 let Some(v) = value.as_bool() else {
@@ -611,6 +628,10 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
         let _ = ctx.tx.send(patch).await;
     }
 
+    if panel_split_changed {
+        super::layout::publish_split(ctx).await;
+    }
+
     if let Some(notifications) = prepare_notifications {
         if let Err(error) = ctx.app_handle.run_on_main_thread(move || {
             notifications.prepare_os_notifications();
@@ -740,6 +761,7 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
             "general": {
                 "showHiddenDefault": general.show_hidden_default,
                 "showButtonBar": general.show_button_bar,
+                "panelMinWidthPercent": general.panel_min_width_percent,
                 "osNotificationsEnabled": general.os_notifications_enabled,
                 "editorWordWrap": general.editor_word_wrap,
                 "editorLineNumbers": general.editor_line_numbers,

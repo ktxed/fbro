@@ -16,6 +16,10 @@ pub struct SessionState {
     pub slots: Vec<SlotSession>,
     #[serde(default)]
     pub font_size: Option<u8>,
+    /// Width of the left panel as a percentage of the panel area. Absent in
+    /// older session files, which means an even split.
+    #[serde(default)]
+    pub panel_split: Option<u8>,
     #[serde(default)]
     pub window: Option<WindowSession>,
 }

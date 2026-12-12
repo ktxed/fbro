@@ -110,6 +110,7 @@ pub(crate) fn build_state_snapshot(
             layout: LayoutDomain {
                 panels: active_panel_ids,
                 slots: state.layout_slots.clone(),
+                split_percent: state.panel_split_percent,
             },
             panels,
             slots,
@@ -146,6 +147,7 @@ pub(crate) fn build_state_snapshot(
                 general: GeneralSettingsSchema {
                     show_hidden_default: state.settings.general.show_hidden_default,
                     show_button_bar: state.settings.general.show_button_bar,
+                    panel_min_width_percent: state.settings.general.panel_min_width_percent,
                     os_notifications_enabled: state.settings.general.os_notifications_enabled,
                     editor_word_wrap: state.settings.general.editor_word_wrap,
                     editor_line_numbers: state.settings.general.editor_line_numbers,
@@ -1395,6 +1397,7 @@ pub(crate) async fn save_session(state: &SharedState, app_handle: &tauri::AppHan
         panels,
         slots,
         font_size: Some(state_guard.font_size),
+        panel_split: Some(state_guard.panel_split_percent),
         window: window_session,
     });
 }

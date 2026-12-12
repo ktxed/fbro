@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -74,6 +74,9 @@ interface ActiveDragSession {
 }
 
 const DRAG_THRESHOLD_PX = 6;
+/** Divider positions snap to this many percent. The backend snaps too; this
+ *  only avoids sending an intent for every pixel of pointer movement. */
+const SPLIT_STEP_PERCENT = 5;
 
 function normalizeDirPath(path: string): string {
   const normalized = path.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -164,6 +167,40 @@ export function Layout({ client, jobsViewOpen, onCloseJobsView, onOpenJobsView }
   const [externalDragHover, setExternalDragHover] = useState<{ panelId: string; absIndex: number | null } | null>(null);
   const externalDragPanelId = useRef<string | null>(null);
   const externalDragHoverIndex = useRef<number | null>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const lastSentSplit = useRef<number | null>(null);
+  const [resizing, setResizing] = useState(false);
+  const minWidthPercent = state.settings.general.panelMinWidthPercent;
+
+  // Divider drag: plain mouse events on `window`, like the file drag below,
+  // so it does not depend on pointer capture support in each webview.
+  useEffect(() => {
+    if (!resizing) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const layout = layoutRef.current;
+      if (!layout) return;
+      const rect = layout.getBoundingClientRect();
+      // `.layout` has 2px padding on each side.
+      const raw = ((event.clientX - rect.left - 2) / Math.max(1, rect.width - 4)) * 100;
+      const snapped = Math.round(raw / SPLIT_STEP_PERCENT) * SPLIT_STEP_PERCENT;
+      const next = Math.min(100 - minWidthPercent, Math.max(minWidthPercent, snapped));
+      if (next === lastSentSplit.current) return;
+      lastSentSplit.current = next;
+      client.sendIntent("SetPanelSplit", undefined, { percent: next });
+    };
+    const endDrag = () => {
+      lastSentSplit.current = null;
+      setResizing(false);
+    };
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", endDrag);
+    window.addEventListener("blur", endDrag);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", endDrag);
+      window.removeEventListener("blur", endDrag);
+    };
+  }, [resizing, client, minWidthPercent]);
 
   const panelIds = state.layout.panels.length > 0 ? state.layout.panels : Object.keys(state.panels);
 
@@ -435,9 +472,39 @@ export function Layout({ client, jobsViewOpen, onCloseJobsView, onOpenJobsView }
     };
   }, [handleExternalDrop]);
 
+  const splitPercent = state.layout.splitPercent;
+
+  const handleDividerMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    // Keep the focused panel focused; the divider is not a focus target.
+    event.preventDefault();
+    lastSentSplit.current = splitPercent;
+    setResizing(true);
+  };
+
   if (panelIds.length === 0) {
     return <div className="layout__empty">Connecting…</div>;
   }
+  const splittable = panelIds.length === 2;
+  const divider = (
+    <div
+      key="divider"
+      className="layout__divider"
+      role="separator"
+      aria-orientation="vertical"
+      aria-valuenow={splitPercent}
+      aria-valuemin={minWidthPercent}
+      aria-valuemax={100 - minWidthPercent}
+      aria-label="Panel divider"
+      title="Drag to resize panels · double-click to reset"
+      data-testid="panel-divider"
+      onMouseDown={handleDividerMouseDown}
+      onDoubleClick={() => client.sendIntent("ResetPanelWidths", undefined, {})}
+    />
+  );
+  // The divider sits between the two panels; panels are children 1 and 3 of `.layout`.
+  const withDivider = (panels: React.ReactNode[]) =>
+    splittable ? [panels[0], divider, ...panels.slice(1)] : panels;
 
   const activeJob = state.activeJobId ? state.jobs[state.activeJobId] ?? null : null;
   const modalActive = hasActiveModal || state.pendingContextMenu !== null || state.pendingSourceMenu !== null || state.pendingChromeMenu !== null || state.bookmarksOpen !== null;
@@ -454,8 +521,13 @@ export function Layout({ client, jobsViewOpen, onCloseJobsView, onOpenJobsView }
 
   return (
     <>
-      <div className={`layout ${dragCursorClass}`.trim()} onMouseLeave={handleLayoutMouseLeave}>
-        {panelIds.map((id) => {
+      <div
+        ref={layoutRef}
+        className={`layout ${splittable ? "layout--split" : ""} ${resizing ? "layout--resizing" : ""} ${dragCursorClass}`.replace(/\s+/g, " ").trim()}
+        style={splittable ? { "--split-left": splitPercent, "--split-right": 100 - splitPercent } as React.CSSProperties : undefined}
+        onMouseLeave={handleLayoutMouseLeave}
+      >
+        {withDivider(panelIds.map((id) => {
           const panel = state.panels[id];
           if (!panel) return null;
           const otherPanelId = panelIds.find(p => p !== id) ?? "";
@@ -550,7 +622,17 @@ export function Layout({ client, jobsViewOpen, onCloseJobsView, onOpenJobsView }
               />
             </PanelErrorBoundary>
           );
-        })}
+        }))}
+        {splittable && resizing && (
+          <>
+            <div className="layout__split-badge" style={{ left: `${splitPercent / 2}%` }} data-testid="split-badge-left" aria-hidden="true">
+              {splitPercent}%
+            </div>
+            <div className="layout__split-badge" style={{ left: `${splitPercent + (100 - splitPercent) / 2}%` }} data-testid="split-badge-right" aria-hidden="true">
+              {100 - splitPercent}%
+            </div>
+          </>
+        )}
       </div>
       <OperationModal
         pending={state.pendingOp}

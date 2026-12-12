@@ -229,6 +229,47 @@ textarea,
   gap: 2px;
   background: var(--bg);
   padding: 2px;
+  position: relative;
+}
+
+/* Two-panel split. The backend owns the percentages (`--split-left/right`);
+   panels are children 1 and 3, the divider is child 2, badges come after. */
+.layout--split > :nth-child(1) {
+  flex: var(--split-left) 1 0;
+}
+
+.layout--split > :nth-child(3) {
+  flex: var(--split-right) 1 0;
+}
+
+/* 8px hit area centred on the 2px gap: the negative margins cancel its width. */
+.layout__divider {
+  flex: 0 0 8px;
+  margin: 0 -5px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.layout--resizing,
+.layout--resizing * {
+  cursor: col-resize !important;
+}
+
+.layout__split-badge {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: var(--bg-toast);
+  color: var(--text-toast);
+  border: 1px solid var(--border-toast);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  font-size: 1.6em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .layout--drag-copy,

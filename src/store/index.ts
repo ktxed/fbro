@@ -328,7 +328,7 @@ export interface AppState {
   sessionId: string | null;
   fileServerPort: number;
   fileServerToken: string;
-  layout: { panels: string[]; slots: string[] };
+  layout: { panels: string[]; slots: string[]; splitPercent: number };
   panels: Record<string, PanelState>;
   slots: Record<string, PanelSlot>;
   panelHistory: Record<string, PanelHistoryState>;
@@ -439,7 +439,7 @@ const initialState: AppState = {
   sessionId: null,
   fileServerPort: 0,
   fileServerToken: "",
-  layout: { panels: [], slots: [] },
+  layout: { panels: [], slots: [], splitPercent: 50 },
   panels: {},
   slots: {},
   panelHistory: {},
@@ -508,7 +508,7 @@ const initialState: AppState = {
   globalSelections: [],
   fontSize: 13,
   settings: {
-    general: { showHiddenDefault: false, showButtonBar: true, osNotificationsEnabled: true, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
+    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, osNotificationsEnabled: true, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
     modalSizes: {},
   },
 };
@@ -615,6 +615,7 @@ function applySnapshot(state: AppState, msg: StateSnapshotMessage): AppState {
     next.layout = {
       panels: domains.layout.panels,
       slots: domains.layout.slots ?? [],
+      splitPercent: domains.layout.splitPercent ?? 50,
     };
   }
   if (domains.slots) {
@@ -994,12 +995,13 @@ function applyPatch(state: AppState, msg: StatePatchMessage): AppState {
   }
 
   if (msg.domain === "layout") {
-    const patch = msg.patch as { panels?: string[]; slots?: string[] };
+    const patch = msg.patch as { panels?: string[]; slots?: string[]; splitPercent?: number };
     return {
       ...state,
       layout: {
         panels: patch.panels ?? state.layout.panels,
         slots: patch.slots ?? state.layout.slots,
+        splitPercent: patch.splitPercent ?? state.layout.splitPercent,
       },
     };
   }

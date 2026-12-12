@@ -758,6 +758,23 @@ Backend behavior:
   `Error { code: "USER_GUIDE_OPEN_FAILED" }`. The About dialog's **User guide**
   button sends it.
 
+### 9.6 Panel width intents
+
+The backend owns the divider between the two panels (`AppState.panel_split_percent`,
+the left panel's share of the panel area). Every request is snapped to 5% steps and
+clamped to `[min, 100 - min]`, where `min` is `general.panelMinWidthPercent`
+(10–45, default 25). It is persisted as `panel_split` in `session.toml` and sent in
+the `layout` domain as `splitPercent`.
+
+* `SetPanelSplit { percent }` — `percent` is a number; the backend snaps and
+  clamps it. No reply. A resulting change is a `StatePatch` on domain `layout`,
+  `{ "splitPercent": 55 }`, sent to every GUI client. Unchanged values send nothing.
+* `ResetPanelWidths` — no arguments; same as `SetPanelSplit { percent: 50 }`.
+
+Raising `panelMinWidthPercent` through `SetGeneralOption` re-clamps the split and
+publishes the same patch. Neither intent is journaled. Without two panels the
+frontend ignores `splitPercent`.
+
 ## 10. Panel Filtering
 
 Filtering is semantic and BE-owned.

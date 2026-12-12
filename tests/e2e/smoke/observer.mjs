@@ -23,6 +23,7 @@ export class FbroObserver {
       bookmarks: [],
       globalSelections: [],
       notifications: { version: -1, entries: [] },
+      layout: { panels: [], slots: [], splitPercent: 50 },
       focus: "",
       fileServerPort: 0,
       fileServerToken: "",
@@ -390,6 +391,7 @@ export class FbroObserver {
       this.state.sources = Object.fromEntries(domains.sources.map((source) => [source.id, source]));
     }
     if (domains.jobs) this.state.jobs = Object.fromEntries(domains.jobs.map((job) => [job.jobId, job]));
+    if (domains.layout) this.state.layout = { ...this.state.layout, ...domains.layout };
     if (domains.focus !== undefined) this.state.focus = domains.focus;
     if (domains.shareConfig) this.state.shareConfig = domains.shareConfig;
     if (domains.discoveredPeers) this.state.discoveredPeers = domains.discoveredPeers;
@@ -426,6 +428,7 @@ export class FbroObserver {
     if (msg.domain === "sources" && Array.isArray(patch.sources)) {
       this.state.sources = Object.fromEntries(patch.sources.map((source) => [source.id, source]));
     }
+    if (msg.domain === "layout") this.state.layout = { ...this.state.layout, ...patch };
     if (msg.domain === "focus") this.state.focus = patch.focus;
     if (msg.domain === "shareConfig") {
       this.state.shareConfig = { ...this.state.shareConfig, ...patch };

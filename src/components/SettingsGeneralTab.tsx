@@ -290,6 +290,36 @@ export function SettingsGeneralTab({ general, client }: SettingsGeneralTabProps)
         )}
       </div>
       <div className="settings-tab__section">
+        <h3 className="settings-tab__section-title">Panels</h3>
+        <label className="settings-tab__option">
+          <span className="settings-tab__select-label">Minimum panel width</span>
+          <select
+            className="settings-tab__select"
+            data-testid="panel-min-width"
+            value={general.panelMinWidthPercent}
+            aria-describedby="panel-width-hint"
+            onChange={(e) => send("panelMinWidthPercent", Number(e.target.value))}
+          >
+            {[10, 15, 20, 25, 30, 35, 40, 45].map((percent) => (
+              <option key={percent} value={percent}>{percent}%</option>
+            ))}
+          </select>
+        </label>
+        <p id="panel-width-hint" className="settings-tab__hint">
+          Drag the divider between the panels to resize them. Neither panel can get narrower than this.
+        </p>
+        <div className="settings-tab__option">
+          <button
+            type="button"
+            className="modal__btn"
+            data-testid="reset-panel-widths"
+            onClick={() => client.sendIntent("ResetPanelWidths", undefined, {})}
+          >
+            Reset panel widths
+          </button>
+        </div>
+      </div>
+      <div className="settings-tab__section">
         <h3 className="settings-tab__section-title">Files</h3>
         <label className="settings-tab__option">
           <input

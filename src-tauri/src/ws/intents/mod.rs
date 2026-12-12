@@ -4,6 +4,7 @@ mod bookmarks;
 pub(crate) mod bro;
 mod cache;
 mod git;
+mod layout;
 mod compare;
 pub(crate) mod editor;
 mod eject;
@@ -188,6 +189,7 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         "InitGitRepository" | "RefreshGitStatus" | "GitRefresh" | "GitFetch" | "GitStagePaths" | "GitUnstagePaths" | "GitRollbackPaths" | "GitCommit" | "GitCreateBranch" | "GitCheckoutRemoteBranch" | "GitSwitchBranch" | "GitPull" | "GitPush" | "GitSetUpstream" | "GitGetLog" | "GitGetCommitShow" | "GitCopyRawFile" | "OpenGitReviewRequest" | "GitRevealPath" => git::handle(name, args, ctx).await,
         "EnterProcsSource" => procs::handle(name, scope, args, ctx).await,
         "Quit" | "ConfirmQuit" | "SetFontSize" | "OpenUserGuide" => app::handle(name, args, ctx).await,
+        "SetPanelSplit" | "ResetPanelWidths" => layout::handle(name, args, ctx).await,
         "SetGeneralOption"
         | "SetModalSizePreference"
         | "ClearIconCache"

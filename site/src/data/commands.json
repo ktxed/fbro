@@ -976,6 +976,24 @@
         "title": "Toggle Grid View"
       },
       {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.left",
+        "title": "Move Panel Divider Left"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.right",
+        "title": "Move Panel Divider Right"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.reset",
+        "title": "Reset Panel Widths"
+      },
+      {
         "bindings": [
           {
             "modes": [],
@@ -2248,6 +2266,24 @@
         "title": "Toggle Grid View"
       },
       {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.left",
+        "title": "Move Panel Divider Left"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.right",
+        "title": "Move Panel Divider Right"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.reset",
+        "title": "Reset Panel Widths"
+      },
+      {
         "bindings": [
           {
             "modes": [],
@@ -3517,6 +3553,24 @@
         "category": "Panel",
         "id": "panel.toggle_view_mode",
         "title": "Toggle Grid View"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.left",
+        "title": "Move Panel Divider Left"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.right",
+        "title": "Move Panel Divider Right"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.resize.reset",
+        "title": "Reset Panel Widths"
       },
       {
         "bindings": [

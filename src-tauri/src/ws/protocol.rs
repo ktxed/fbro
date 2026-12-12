@@ -819,6 +819,7 @@ pub struct ModalSizePreferenceSchema {
 pub struct GeneralSettingsSchema {
     pub show_hidden_default: bool,
     pub show_button_bar: bool,
+    pub panel_min_width_percent: u8,
     pub os_notifications_enabled: bool,
     pub editor_word_wrap: bool,
     pub editor_line_numbers: bool,
@@ -925,6 +926,9 @@ pub struct LayoutDomain {
     pub panels: Vec<String>,
     /// Ordered slot ids — drives the visible layout left-to-right.
     pub slots: Vec<String>,
+    /// Left panel width as a percentage of the panel area.
+    #[serde(rename = "splitPercent")]
+    pub split_percent: u8,
 }
 
 #[derive(Serialize, Clone, Debug)]

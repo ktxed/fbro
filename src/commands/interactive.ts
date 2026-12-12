@@ -102,6 +102,9 @@ export const PANEL_SHORTCUT_COMMAND_IDS = [
   "panel.context_menu",
   "panel.toggle_hidden",
   "panel.toggle_view_mode",
+  "panel.resize.left",
+  "panel.resize.right",
+  "panel.resize.reset",
   "panel.sort.open",
   "panel.git.actions",
   "git.init",
@@ -994,6 +997,15 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       client.sendIntent("SetPanelViewMode", focused.panelId, { mode: next });
       return true;
     }
+    case "panel.resize.left":
+    case "panel.resize.right": {
+      const step = commandId === "panel.resize.left" ? -5 : 5;
+      client.sendIntent("SetPanelSplit", undefined, { percent: state.layout.splitPercent + step });
+      return true;
+    }
+    case "panel.resize.reset":
+      client.sendIntent("ResetPanelWidths", undefined, {});
+      return true;
     case "panel.sort.open": {
       if (!focused) return false;
       dispatch({ type: "OPEN_SORT_SELECTOR", panelId: focused.panelId });

@@ -277,6 +277,8 @@ export interface LayoutDomain {
   panels: string[];
   /** Ordered slot ids — drives the visible layout left-to-right. */
   slots: string[];
+  /** Left panel width, percent of the panel area (backend-snapped). */
+  splitPercent: number;
 }
 
 export interface SearchParams {
@@ -811,6 +813,8 @@ export interface BookmarkEntry {
 export interface GeneralSettings {
   showHiddenDefault: boolean;
   showButtonBar: boolean;
+  /** Smallest share of the panel area, in percent, a panel may be dragged to. */
+  panelMinWidthPercent: number;
   osNotificationsEnabled: boolean;
   /** Built-in editor tabs: wrap long lines. */
   editorWordWrap: boolean;

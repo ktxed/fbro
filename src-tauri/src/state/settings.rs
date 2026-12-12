@@ -57,6 +57,10 @@ pub struct GeneralSettings {
     pub enable_heic2any: bool,
     #[serde(default = "default_max_image_size_mb")]
     pub max_image_size_mb: u64,
+    /// Smallest share of the panel area, in percent, either panel may be
+    /// dragged down to. Always a multiple of [`PANEL_SPLIT_STEP`].
+    #[serde(default = "default_panel_min_width_percent")]
+    pub panel_min_width_percent: u8,
     /// When true, each panel's grid/list mode is persisted across sessions.
     /// When false (default), every session starts with both panels in list.
     #[serde(default)]
@@ -304,6 +308,40 @@ fn default_max_image_size_mb() -> u64 {
     512
 }
 
+/// Panel divider position moves in steps of this many percent.
+pub const PANEL_SPLIT_STEP: u8 = 5;
+/// Even split between the two panels.
+pub const DEFAULT_PANEL_SPLIT_PERCENT: u8 = 50;
+pub const DEFAULT_PANEL_MIN_WIDTH_PERCENT: u8 = 25;
+const MIN_PANEL_MIN_WIDTH_PERCENT: u8 = 10;
+const MAX_PANEL_MIN_WIDTH_PERCENT: u8 = 45;
+
+fn default_panel_min_width_percent() -> u8 {
+    DEFAULT_PANEL_MIN_WIDTH_PERCENT
+}
+
+/// Round `value` to the nearest [`PANEL_SPLIT_STEP`] (ties go up).
+fn round_to_split_step(value: i64) -> i64 {
+    let step = i64::from(PANEL_SPLIT_STEP);
+    (value + step / 2).div_euclid(step) * step
+}
+
+/// Coerce a requested minimum panel width to a stored one: snapped to the
+/// step and kept within 10–45 % so both panels always stay usable.
+pub fn normalize_panel_min_width(value: i64) -> u8 {
+    round_to_split_step(value).clamp(
+        i64::from(MIN_PANEL_MIN_WIDTH_PERCENT),
+        i64::from(MAX_PANEL_MIN_WIDTH_PERCENT),
+    ) as u8
+}
+
+/// Coerce a requested left-panel width (percent) to a valid divider
+/// position: snapped to the step and at least `min_width` from either edge.
+pub fn snap_panel_split(percent: i64, min_width: u8) -> u8 {
+    let min_width = normalize_panel_min_width(i64::from(min_width));
+    round_to_split_step(percent).clamp(i64::from(min_width), i64::from(100 - min_width)) as u8
+}
+
 fn default_thumb_max_image_size_mb() -> u64 {
     100
 }
@@ -414,6 +452,7 @@ impl Default for GeneralSettings {
             ludicrous_mode: false,
             enable_heic2any: false,
             max_image_size_mb: 512,
+            panel_min_width_percent: DEFAULT_PANEL_MIN_WIDTH_PERCENT,
             save_panel_view_mode: false,
             remember_sort_per_location: false,
             enable_video_thumbnails: true,

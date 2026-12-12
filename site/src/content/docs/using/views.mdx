@@ -1,6 +1,6 @@
 ---
 title: Views
-description: List and grid views, thumbnails, very large folders, zoom, and the button bar.
+description: List and grid views, thumbnails, very large folders, zoom, panel width, and the button bar.
 ---
 
 import Shortcut from "../../../components/Shortcut.astro";
@@ -58,6 +58,22 @@ visible part.
 | Reset | <kbd>Ctrl</kbd>+<kbd>0</kbd> | <kbd>Cmd</kbd>+<kbd>0</kbd> |
 
 Zoom changes the text size of the whole window.
+
+## Panel width
+
+Drag the vertical divider between the two panels to give one more room and the
+other less. While you drag, each panel shows its share of the width, and the
+divider moves in steps of 5%. Neither panel can get narrower than the minimum
+width, 25% by default; change it under **Minimum panel width** in
+[**Settings → General**](../../customize/settings/#general). fbro remembers the
+widths between sessions.
+
+Without a mouse, run **Move Panel Divider Left** or **Move Panel Divider Right**
+from the [command palette](../command-palette/) to move the divider by 5%. Bind
+them to keys in **Settings → Shortcuts** if you use them often.
+
+To make both panels equal again, double-click the divider, run **Reset Panel
+Widths** from the command palette, or press **Reset panel widths** in Settings.
 
 ## The button bar
 

@@ -621,6 +621,9 @@ pub struct AppState {
     pub has_gui_connected: bool,
     pub bookmarks: Vec<BookmarkEntry>,
     pub font_size: u8,
+    /// Left panel width as a percentage of the panel area (snapped, clamped
+    /// by `settings.general.panel_min_width_percent`). Persisted in `session.toml`.
+    pub panel_split_percent: u8,
     pub command_revision: u64,
     pub settings_mutation: std::sync::Arc<tokio::sync::Mutex<()>>,
     pub settings: settings::Settings,
@@ -791,6 +794,9 @@ impl AppState {
     ) -> Self {
         let home = platform.home_dir();
         let mut loaded_settings = settings::load();
+        loaded_settings.general.panel_min_width_percent = settings::normalize_panel_min_width(
+            i64::from(loaded_settings.general.panel_min_width_percent),
+        );
         let mut location_settings = location_settings::load().unwrap_or_else(|error| {
             eprintln!("[fbro] Failed to load location settings: {error}");
             HashMap::new()
@@ -1147,6 +1153,14 @@ impl AppState {
             has_gui_connected: false,
             bookmarks: crate::bookmarks::load(),
             font_size: crate::persistence::load().font_size.unwrap_or(13),
+            panel_split_percent: settings::snap_panel_split(
+                i64::from(
+                    crate::persistence::load()
+                        .panel_split
+                        .unwrap_or(settings::DEFAULT_PANEL_SPLIT_PERCENT),
+                ),
+                loaded_settings.general.panel_min_width_percent,
+            ),
             command_revision: 0,
             settings_mutation: std::sync::Arc::new(tokio::sync::Mutex::new(())),
             settings: loaded_settings,

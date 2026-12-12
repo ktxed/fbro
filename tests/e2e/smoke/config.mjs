@@ -18,7 +18,9 @@ function newestExistingPath(candidates) {
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
 
-export const appBinary = process.env.FBRO_APP_BINARY ?? (
+// Resolved against the repo root: docker compose treats a relative volume source
+// without a leading "./" as a named volume, so the documented relative value failed.
+export const appBinary = (process.env.FBRO_APP_BINARY && path.resolve(repoRoot, process.env.FBRO_APP_BINARY)) ?? (
   localMode
     ? newestExistingPath(["src-tauri/target/release/fbro", "src-tauri/target/debug/fbro"])
     : "/app/src-tauri/target/release/fbro"

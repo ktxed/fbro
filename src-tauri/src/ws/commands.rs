@@ -603,6 +603,27 @@ pub(crate) fn build_interactive_commands_for(
             None,
         ),
         command(
+            "panel.resize.left",
+            "Panel",
+            "Move Panel Divider Left",
+            vec![],
+            None,
+        ),
+        command(
+            "panel.resize.right",
+            "Panel",
+            "Move Panel Divider Right",
+            vec![],
+            None,
+        ),
+        command(
+            "panel.resize.reset",
+            "Panel",
+            "Reset Panel Widths",
+            vec![],
+            Some("ResetPanelWidths"),
+        ),
+        command(
             "panel.sort.open",
             "Panel",
             "Sort Panel",
