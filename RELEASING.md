@@ -70,8 +70,9 @@ again does the same thing.
 
 ## What gets published
 
-The workflow runs on `ubuntu-24.04`, `macos-latest` with
-`--target aarch64-apple-darwin`, and `windows-latest`. One platform failing
+The workflow runs on `ubuntu-24.04`, `macos-latest` twice (with
+`--target aarch64-apple-darwin` and `--target x86_64-apple-darwin`; the Intel
+build is cross-compiled on the Apple silicon runner), and `windows-latest`. One platform failing
 does not cancel the others. The Linux packages need the glibc and FFmpeg
 from Ubuntu 24.04, so they do not start on Ubuntu 22.04.
 
@@ -83,8 +84,9 @@ Assets land on the draft release, not as Actions artifacts:
   the H.264 parser, decoder, and WebVTT encoder.
 - Windows: NSIS installer and MSI. These builds are unsigned, so SmartScreen
   may warn until you choose More info, then Run anyway.
-- macOS: Apple silicon disk image. The app bundle is ad hoc signed and not notarized.
-  The first time, right-click the app and choose Open.
+- macOS: one disk image for Apple silicon (`aarch64`) and one for Intel (`x64`).
+  The app bundle is ad hoc signed and not notarized. The first time,
+  right-click the app and choose Open.
 
 macOS uses `bundle.macOS.signingIdentity: "-"` to bind the complete app bundle
 and Info.plist to `dev.fbro.app`. This is required for native notification
@@ -93,7 +95,7 @@ Ad hoc signing needs no Apple Developer account and does not establish a
 Developer ID or remove Gatekeeper warnings. An Apple signing identity can be
 provided for certificate-signed releases later.
 
-There is no Intel Mac build and no in-app updater. The workflow always creates
+There is no in-app updater. The workflow always creates
 a draft and does not mark the release as a prerelease, including for tags such
 as `0.0.X-rc.1`. Tag names must match `[0-9]+.[0-9]+.[0-9]+` or
 `[0-9]+.[0-9]+.[0-9]+-*`.

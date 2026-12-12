@@ -32,7 +32,7 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$LINUX_ONLY" = "true" ]; then
             include='[{"platform":"ubuntu-24.04","os":"linux","args":""}]'
           else
-            include='[{"platform":"ubuntu-24.04","os":"linux","args":""},{"platform":"macos-latest","os":"macos","args":"--target aarch64-apple-darwin"},{"platform":"windows-latest","os":"windows","args":""}]'
+            include='[{"platform":"ubuntu-24.04","os":"linux","args":""},{"platform":"macos-latest","os":"macos","target":"aarch64-apple-darwin","args":"--target aarch64-apple-darwin"},{"platform":"macos-latest","os":"macos","target":"x86_64-apple-darwin","args":"--target x86_64-apple-darwin"},{"platform":"windows-latest","os":"windows","args":""}]'
           fi
           echo "include=$include" >> "$GITHUB_OUTPUT"
 
@@ -53,7 +53,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Install Linux build dependencies
         if: matrix.os == 'linux'
@@ -92,6 +92,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: "./src-tauri -> target"
+          key: ${{ matrix.target }}
 
       - run: npm ci
 
@@ -119,6 +120,6 @@ jobs:
 
             - Linux: AppImage, deb, and rpm.
             - Windows: NSIS installer and MSI. These builds are unsigned, so SmartScreen may warn until you choose More info, then Run anyway.
-            - macOS: Apple silicon disk image. The app bundle is ad hoc signed and not notarized. The first time, right-click the app and choose Open. Intel Macs are not in this release.
+            - macOS: disk images for Apple silicon (aarch64) and Intel (x64). The app bundle is ad hoc signed and not notarized. The first time, right-click the app and choose Open.
 
             There is no in-app updater yet.
