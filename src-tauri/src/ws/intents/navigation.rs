@@ -160,7 +160,48 @@ fn remembered_path_for_source(
 mod tests {
     use std::collections::HashMap;
 
-    use super::{most_specific_source_for_path, remembered_path_for_source};
+    use super::{driver_switch_blocker, most_specific_source_for_path, remembered_path_for_source};
+
+    #[test]
+    fn local_drivers_never_block_a_source_switch() {
+        assert_eq!(driver_switch_blocker("Home", &crate::vfs::local::LocalFsDriver), None);
+    }
+
+    #[test]
+    fn a_remote_source_that_cannot_connect_refuses_the_switch() {
+        use crate::vfs::sftp::{NoopStatusBroadcaster, SftpDriverConfig, SftpFsDriver};
+        let identity = std::sync::Arc::new(crate::remote::keys::Identity {
+            signing: ed25519_dalek::SigningKey::from_bytes(&[0u8; 32]),
+            fingerprint: "fp".to_string(),
+        });
+        // Port 1 on loopback refuses connections immediately.
+        let driver = SftpFsDriver::new(
+            SftpDriverConfig {
+                host: "127.0.0.1".to_string(),
+                port: 1,
+                user: "fbro".to_string(),
+                identity,
+                expected_peer_fp: "abc".to_string(),
+                path_prefix: "/src".to_string(),
+                source_id: "remote:abc:src".to_string(),
+                allow_ipv6: false,
+                supports_thumbnails: false,
+                supports_manifest: false,
+            },
+            std::sync::Arc::new(NoopStatusBroadcaster),
+        )
+        .expect("driver");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let blocker = loop {
+            if let Some(message) = driver_switch_blocker("Docs @ nas", &driver) {
+                break message;
+            }
+            assert!(std::time::Instant::now() < deadline, "driver never reported a lost session");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        assert!(blocker.contains("Docs @ nas"), "{blocker}");
+        assert!(blocker.contains("reconnecting"), "{blocker}");
+    }
 
     #[test]
     fn history_navigation_explicit_cursor_overrides_saved_symlink_hint() {
@@ -927,6 +968,31 @@ async fn navigate_home(scope: &Value, ctx: &mut IntentContext<'_>) {
     let panel_id = resolve_panel_id(scope, ctx.state).await;
     // If inside a shadow source, tear it down first.
     teardown_shadow_source(&panel_id, ctx).await;
+    // Home is a local folder. A remote panel (reachable or not) leaves its
+    // source for it, instead of asking the peer to list our home path.
+    let on_remote = {
+        let guard = ctx.state.lock().await;
+        guard
+            .panels
+            .get(&panel_id)
+            .and_then(|panel| guard.sources.get(&panel.source_id))
+            .is_some_and(|source| source.kind == "remote")
+    };
+    if on_remote {
+        if let Some(handle) = crate::jobs::scan::recover_panel_to_home(
+            &panel_id,
+            "Went home from a remote source.",
+            ctx.tx,
+            ctx.state,
+            ctx.dir_size_queue,
+            ctx.watcher_cmd_tx,
+        )
+        .await
+        {
+            ctx.scan_handles.insert(panel_id, handle);
+        }
+        return;
+    }
     let home = ctx.state.lock().await.platform.home_dir();
     navigate_to(
         &panel_id,
@@ -1708,11 +1774,39 @@ async fn launch_open_with_app(args: &Value, ctx: &mut IntentContext<'_>) {
     }
 }
 
+/// Why a panel must not be switched to `source_id` right now, or `None` when
+/// the switch is fine. Only a remote fbro source with a lost session blocks:
+/// every listing would fail after a wait, so the panel would sit on an error.
+/// The backend is the single gate; the frontend merely avoids offering it.
+pub(super) fn switch_blocker(state: &crate::state::AppState, source_id: &str) -> Option<String> {
+    let driver = state.drivers.get(source_id)?;
+    let name = state
+        .sources
+        .get(source_id)
+        .map(|source| source.name.as_str())
+        .unwrap_or(source_id);
+    driver_switch_blocker(name, driver.as_ref())
+}
+
+fn driver_switch_blocker(name: &str, driver: &dyn VfsDriver) -> Option<String> {
+    let health = crate::vfs::sftp::unavailable_health(driver)?;
+    Some(format!(
+        "{name} is not reachable ({}). Wait for it to reconnect, or force a reconnect from its source menu.",
+        health.label()
+    ))
+}
+
 async fn navigate_to_source(scope: &Value, args: &Value, ctx: &mut IntentContext<'_>) {
     let panel_id = resolve_panel_id(scope, ctx.state).await;
+    let parsed = SourceArgs::from_args(args);
+    // Checked before the shadow teardown so a refused switch changes nothing.
+    let blocker = switch_blocker(&*ctx.state.lock().await, &parsed.source_id);
+    if let Some(message) = blocker {
+        send_navigation_error(&panel_id, message, ctx).await;
+        return;
+    }
     // If inside a shadow source, tear it down first.
     teardown_shadow_source(&panel_id, ctx).await;
-    let parsed = SourceArgs::from_args(args);
 
     let root_path = {
         let state_guard = ctx.state.lock().await;
@@ -2271,14 +2365,19 @@ async fn navigate_to_history_entry(args: &Value, ctx: &mut IntentContext<'_>) {
         .await;
     } else {
         // Regular source switch.
-        let driver_exists = ctx
-            .state
-            .lock()
-            .await
-            .drivers
-            .contains_key(&target_source_id);
+        let (driver_exists, blocker) = {
+            let guard = ctx.state.lock().await;
+            (
+                guard.drivers.contains_key(&target_source_id),
+                switch_blocker(&guard, &target_source_id),
+            )
+        };
         if !driver_exists {
             let _ = send_unavailable("Source is no longer available.");
+            return;
+        }
+        if let Some(message) = blocker {
+            let _ = send_unavailable(&message);
             return;
         }
         {

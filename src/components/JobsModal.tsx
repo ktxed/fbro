@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useAppDispatch, useAppState } from "../store";
-import type { ChildProcess, DirSizeTask, FileOpProgress, Job, PrefetchCacheStatus, ThumbnailQueue } from "../ws/types";
+import type { ChildProcess, DirSizeTask, FileOpProgress, Job, PrefetchCacheStatus, RemoteSourceStatus, Source, ThumbnailQueue } from "../ws/types";
 import type { WsClient } from "../ws/client";
 import { IconArrowUpRight, IconEye, IconPlayerPlay, IconPlayerPause, IconX } from "@tabler/icons-react";
 import { cancelJobWithPartialPrompt } from "../utils/jobCancel";
@@ -8,12 +8,13 @@ import { ResizableModal } from "./ResizableModal";
 import { advanceModalFocus, ModalLayer } from "./ModalStack";
 import { isLetterKey, rovingIndexForKey } from "./modalKeyboard";
 import { NotificationsTab } from "./NotificationsTab";
+import { PeersTab } from "./PeersTab";
 import { CopyButton } from "./CopyButton";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { isAvailableFocusTarget } from "../utils/focusReturn";
 
 const FILE_LIST_PAGE_SIZE = 25;
-const JOB_TABS = ["jobs", "thumbnails", "procs", "cache", "notifications"] as const;
+const JOB_TABS = ["jobs", "sources", "peers", "thumbnails", "procs", "cache", "notifications"] as const;
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -707,6 +708,62 @@ function DirSizeTaskRow({ task, client }: { task: DirSizeTask; client: WsClient 
   );
 }
 
+const SOURCE_HEALTH_LABEL: Record<string, string> = {
+  connected: "Connected",
+  unresponsive: "Not responding",
+  reconnecting: "Reconnecting",
+  disconnected: "Disconnected",
+  dead: "Unreachable",
+};
+
+/** The store drops a source's status entry while it is healthy, so no entry means connected. */
+function sourceHealth(status: RemoteSourceStatus | undefined) {
+  return status?.status ?? "connected";
+}
+
+function SourceHealthRow({ source, status, client }: {
+  source: Source;
+  status: RemoteSourceStatus | undefined;
+  client: WsClient;
+}) {
+  const health = sourceHealth(status);
+  const degraded = health !== "connected";
+  const retrySeconds = status?.nextRetryAt
+    ? Math.max(0, Math.ceil((status.nextRetryAt - Date.now()) / 1000))
+    : null;
+  const detail = [
+    status?.message,
+    degraded && health === "reconnecting" ? (retrySeconds ? `retrying in ${retrySeconds}s` : "retrying…") : null,
+  ].filter(Boolean).join(" · ");
+
+  return (
+    <div className="jobs-modal__row" data-testid="source-health-row" data-source-id={source.id} data-health={health}>
+      <div className="jobs-modal__row-header">
+        <span className="jobs-modal__type">{source.name}</span>
+        {source.peer && <span className="jobs-modal__timestamp">{source.peer.name}{source.peer.os ? ` (${source.peer.os})` : ""}</span>}
+        <span className={`jobs-modal__state jobs-modal__state--${health}`} data-testid="source-health-state">
+          {SOURCE_HEALTH_LABEL[health] ?? health}
+        </span>
+        {/* Always rendered, like "Force reconnect" in the source menu: the button
+            must not vanish under a keyboard user when the source recovers. */}
+        <button
+          type="button"
+          className="jobs-modal__source-reconnect"
+          data-testid="source-reconnect"
+          onClick={() => client.sendIntent("ReconnectRemoteSource", undefined, { sourceId: source.id })}
+        >
+          Reconnect now
+        </button>
+      </div>
+      {detail && (
+        <div className="jobs-modal__paths">
+          <span className="jobs-modal__path" title={detail}>{detail}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ThumbnailQueueView({ queue }: { queue: ThumbnailQueue | null }) {
   if (!queue) return <div className="jobs-modal__empty">Loading thumbnail queue…</div>;
   const total = queue.running + queue.queued;
@@ -835,12 +892,24 @@ export function JobsModal({ onClose, client }: { onClose: () => void; client: Ws
   );
   const dirSizeTasks = [...state.dirSizeQueue].sort((a, b) => a.enqueuedAt - b.enqueuedAt);
   const childProcs = Object.values(state.childProcesses).sort((a, b) => b.started_at - a.started_at);
+  const remoteSources = Object.values(state.sources)
+    .filter((source) => source.kind === "remote" && !source.shadow)
+    .sort((a, b) => (a.peer?.name ?? "").localeCompare(b.peer?.name ?? "") || a.name.localeCompare(b.name));
+  const degradedSourceCount = remoteSources.filter((source) => sourceHealth(state.remoteSourceStatus[source.id]) !== "connected").length;
+  const hasRetryCountdown = remoteSources.some((source) => state.remoteSourceStatus[source.id]?.nextRetryAt);
 
   useEffect(() => {
     if (dirSizeTasks.length === 0) return;
     const timer = window.setInterval(() => setClockTick((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
   }, [dirSizeTasks.length]);
+
+  useEffect(() => {
+    // Peers shows "seen Ns ago" ages, so it ticks regardless of the countdown.
+    if (!(activeTab === "peers" || (activeTab === "sources" && hasRetryCountdown))) return;
+    const timer = window.setInterval(() => setClockTick((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, hasRetryCountdown]);
 
   useEffect(() => {
     if (activeTab === "cache") {
@@ -898,7 +967,7 @@ export function JobsModal({ onClose, client }: { onClose: () => void; client: Ws
         <div className="jobs-modal__tabs" role="tablist" aria-label="Job views">
           {tabs.map((tab, index) => {
             const selected = activeTab === tab;
-            const label = tab === "jobs" ? "Jobs" : tab === "thumbnails" ? "Thumbnails" : tab === "procs" ? `Processes${childProcs.length > 0 ? ` (${childProcs.length})` : ""}` : tab === "notifications" ? "Notifications" : "Cache";
+            const label = tab === "jobs" ? "Jobs" : tab === "peers" ? "Peers" : tab === "sources" ? `Sources${degradedSourceCount > 0 ? ` (${degradedSourceCount} down)` : ""}` : tab === "thumbnails" ? "Thumbnails" : tab === "procs" ? `Processes${childProcs.length > 0 ? ` (${childProcs.length})` : ""}` : tab === "notifications" ? "Notifications" : "Cache";
             return (
               <button
                 key={tab}
@@ -999,6 +1068,18 @@ export function JobsModal({ onClose, client }: { onClose: () => void; client: Ws
             </>
           )}
 
+          {activeTab === "sources" && (
+            remoteSources.length === 0 ? (
+              <div className="jobs-modal__empty">No remote sources mounted.</div>
+            ) : (
+              <section data-testid="source-health">
+                {remoteSources.map((source) => (
+                  <SourceHealthRow key={source.id} source={source} status={state.remoteSourceStatus[source.id]} client={client} />
+                ))}
+              </section>
+            )
+          )}
+          {activeTab === "peers" && <PeersTab client={client} now={Date.now()} />}
           {activeTab === "thumbnails" && <ThumbnailQueueView queue={state.thumbnailQueue?.queue ?? null} />}
           {activeTab === "notifications" && <NotificationsTab client={client} />}
 

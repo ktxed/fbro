@@ -1177,6 +1177,19 @@ textarea,
   color: var(--text-remote);
 }
 
+/* A remote source whose session is not healthy: dimmed, and the backend
+   refuses to switch a panel to it. Clicking it forces a reconnect. */
+.panel__volume-btn--unresponsive,
+.panel__volume-btn--reconnecting,
+.panel__volume-btn--disconnected,
+.panel__volume-btn--dead {
+  opacity: 0.5;
+}
+
+.panel__volume-btn--dead {
+  text-decoration: line-through;
+}
+
 .panel__volume-btn-net {
   flex: 0 0 auto;
   color: var(--text-info);
@@ -2519,6 +2532,77 @@ textarea,
 .panel__loading img { width: 32px; height: 32px; image-rendering: auto; }
 
 .panel__empty { padding: 16px; color: var(--text-dim); }
+
+/* A remote source that is down: full form replaces the empty listing, the
+   compact form is a banner above entries that are still shown. */
+.panel__unreachable {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--text-warning) 42%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-warning) 10%, var(--bg-panel));
+  color: var(--text);
+}
+
+.panel__unreachable--compact {
+  margin: 0;
+  padding: 6px 10px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  font-size: 0.9em;
+}
+
+.panel__unreachable-icon {
+  flex: 0 0 auto;
+  color: var(--text-warning);
+}
+
+.panel__unreachable-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panel__unreachable-text span {
+  color: var(--text-dim);
+}
+
+.panel__unreachable-text kbd {
+  font-family: var(--font);
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text);
+}
+
+.panel__unreachable-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.panel__unreachable-actions button {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.panel__unreachable-actions button:hover {
+  border-color: var(--text-dim);
+}
 .panel__empty p { margin: 0 0 12px; }
 .panel__empty-actions { margin: 0; padding: 0; list-style: none; }
 .panel__empty-actions li + li { margin-top: 6px; }
@@ -4565,6 +4649,14 @@ textarea,
 .jobs-modal__state--cancelled  { color: var(--text-dim); }
 .jobs-modal__state--failed     { color: var(--text-danger); }
 .jobs-modal__state--paused     { color: var(--text-paused); }
+.jobs-modal__state--connected    { color: var(--text-success); }
+.jobs-modal__state--reconnecting { color: var(--text-warning); }
+.jobs-modal__state--disconnected { color: var(--text-danger); }
+.jobs-modal__state--dead         { color: var(--text-danger); }
+.jobs-modal__state--degraded     { color: var(--text-warning); }
+.jobs-modal__state--unresponsive { color: var(--text-warning); }
+.jobs-modal__state--online       { color: var(--text-info); }
+.jobs-modal__state--offline      { color: var(--text-dim); }
 
 .jobs-modal__cancel {
   margin-left: auto;
@@ -4964,6 +5056,23 @@ textarea,
 .jobs-modal__cache-clear:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.jobs-modal__source-reconnect {
+  appearance: none;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text-dim);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8em;
+  padding: 2px 8px;
+}
+
+.jobs-modal__source-reconnect:hover {
+  color: var(--text);
+  border-color: var(--text-dim);
 }
 
 .jobs-modal__cache-loading {

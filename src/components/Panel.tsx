@@ -40,6 +40,7 @@ import { scheduleFocusReturn } from "../utils/focusReturn";
 import { usePanelFocusReturnOnRemoval } from "../hooks/useFocusReturn";
 import type { GitActivity } from "./gitActivity";
 import previewThrobberUrl from "../assets/win98-flag-throbber-64nn.gif";
+import { RemoteUnavailableNotice } from "./RemoteUnavailableNotice";
 
 // react-tooltip 6 opens on focus only for keyboard focus; the panel moves focus
 // to inline buttons from script on arrow keys, so keep the v5 behaviour.
@@ -520,7 +521,7 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
             {!isDegraded && <IconLock size={12} className="panel__volume-btn-lock" aria-hidden />}
             <span className="panel__volume-btn-label">{src.name}</span>
             {isDegraded && (
-              <span className="panel__volume-btn-spinner" aria-hidden title="Reconnecting — click to retry">
+              <span className="panel__volume-btn-spinner" aria-hidden title={status!.status === "unresponsive" ? "Not responding — click to reconnect" : "Reconnecting — click to retry"}>
                 ⟳
               </span>
             )}
@@ -2743,6 +2744,18 @@ export function Panel({
       <VolumeHeader sources={sources} panel={panel} client={client} onNavigateToSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("NavigateToSource", panelId, { sourceId }); }} onMountSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("MountSource", panelId, { sourceId }); }} />
 
       <SortHeader sort={panel.sort} panelId={panelId} client={client} />
+
+      {panel.tabKind === "listing" && (panel.status === "unreachable" || (emptySource?.kind === "remote" && appState.remoteSourceStatus[panel.sourceId] !== undefined)) && (
+        <RemoteUnavailableNotice
+          panelId={panelId}
+          panel={panel}
+          source={emptySource}
+          status={appState.remoteSourceStatus[panel.sourceId]}
+          compact={panel.entries.length > 0}
+          commands={appState.commands}
+          client={client}
+        />
+      )}
 
       <div className={`panel__list${isGrid ? " panel__list--grid" : ""}`} ref={listRef} onScroll={handleListScroll} onMouseDown={(e) => { if (e.target === e.currentTarget) focusDivRef.current?.focus(); }} style={modalActive ? { overflow: "hidden" } : undefined}>
         {showEmptyFolder ? (

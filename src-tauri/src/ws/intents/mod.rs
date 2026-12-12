@@ -224,7 +224,9 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         | "DisconnectRemotePeer"
         | "ReconnectRemoteSource"
         | "RemoveRemoteSource"
-        | "RetryLastPeer" => remote::handle(name, args, ctx).await,
+        | "RetryLastPeer"
+        | "RetireRemotePeer"
+        | "RefreshUnreachablePanels" => remote::handle(name, args, ctx).await,
         unknown => eprintln!("[fbro] Unknown intent: {unknown}"),
     }
     let state = ctx.state.lock().await;
@@ -291,6 +293,8 @@ const JOURNALED_GENERAL_OPTIONS: &[&str] = &[
     "autoResumeCopies",
     "ludicrousMode",
     "osNotificationsEnabled",
+    "remoteRetireIdleSeconds",
+    "remoteRetireBusySeconds",
     "rememberWindowState",
     "persistPanelTabs",
 ];
@@ -368,7 +372,7 @@ mod notification_journal_tests {
     #[test]
     fn remote_source_removal_is_journaled_but_peer_disconnect_is_not() {
         assert!(should_record_command("RemoveRemoteSource"));
-        for chatter in ["DisconnectRemotePeer", "ReconnectRemoteSource", "ConnectRemotePeer", "RetryLastPeer"] {
+        for chatter in ["DisconnectRemotePeer", "ReconnectRemoteSource", "ConnectRemotePeer", "RetryLastPeer", "RetireRemotePeer", "RefreshUnreachablePanels"] {
             assert!(!should_record_command(chatter), "{chatter}");
         }
     }

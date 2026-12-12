@@ -36,6 +36,16 @@ pub struct GeneralSettings {
     /// Deliver selected operation feedback through the OS while fbro is inactive.
     #[serde(default = "default_true")]
     pub os_notifications_enabled: bool,
+    /// Seconds a mounted remote fbro source nothing is using may stay
+    /// unreachable (greyed out) before it is removed from the source list.
+    /// 0 never removes it.
+    #[serde(default = "default_remote_retire_idle_seconds")]
+    pub remote_retire_idle_seconds: u64,
+    /// The same while a job is reading from the source. A removed source
+    /// fails that job (it can resume after reconnecting), so this is longer.
+    /// 0 waits indefinitely. Never shorter than the idle wait.
+    #[serde(default = "default_remote_retire_busy_seconds")]
+    pub remote_retire_busy_seconds: u64,
     /// Built-in editor tabs wrap long lines.
     #[serde(default = "default_true")]
     pub editor_word_wrap: bool,
@@ -378,6 +388,35 @@ pub fn resolve_active_color_scheme(
     }
 }
 
+pub const MIN_REMOTE_RETIRE_AFTER_SECONDS: u64 = 10;
+pub const MAX_REMOTE_RETIRE_AFTER_SECONDS: u64 = 86_400;
+
+fn default_remote_retire_idle_seconds() -> u64 {
+    crate::vfs::sftp::DEFAULT_RETIRE_IDLE.as_secs()
+}
+
+fn default_remote_retire_busy_seconds() -> u64 {
+    crate::vfs::sftp::DEFAULT_RETIRE_BUSY.as_secs()
+}
+
+/// Normalise a requested value: 0 stays 0 (never), anything else is kept
+/// within a sane range.
+pub fn clamp_remote_retire_after_seconds(seconds: u64) -> u64 {
+    match seconds {
+        0 => 0,
+        s => s.clamp(MIN_REMOTE_RETIRE_AFTER_SECONDS, MAX_REMOTE_RETIRE_AFTER_SECONDS),
+    }
+}
+
+impl GeneralSettings {
+    /// The idle and busy retire waits as the SFTP driver wants them: `None`
+    /// is never (idle) or indefinitely (busy).
+    pub fn remote_retire_limits(&self) -> (Option<std::time::Duration>, Option<std::time::Duration>) {
+        let wait = |seconds: u64| (seconds != 0).then(|| std::time::Duration::from_secs(seconds));
+        (wait(self.remote_retire_idle_seconds), wait(self.remote_retire_busy_seconds))
+    }
+}
+
 fn default_compare_max_file_size_mb() -> u64 {
     10
 }
@@ -443,6 +482,8 @@ impl Default for GeneralSettings {
             show_hidden_default: false,
             show_button_bar: true,
             os_notifications_enabled: true,
+            remote_retire_idle_seconds: default_remote_retire_idle_seconds(),
+            remote_retire_busy_seconds: default_remote_retire_busy_seconds(),
             editor_word_wrap: true,
             editor_line_numbers: false,
             editor_show_whitespace: false,
@@ -512,6 +553,23 @@ pub(crate) fn save_to_path(settings: &Settings, path: &std::path::Path) -> std::
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn remote_retire_threshold_is_zero_or_clamped_and_maps_to_a_duration() {
+        assert_eq!(clamp_remote_retire_after_seconds(0), 0, "0 means never");
+        assert_eq!(clamp_remote_retire_after_seconds(1), MIN_REMOTE_RETIRE_AFTER_SECONDS);
+        assert_eq!(clamp_remote_retire_after_seconds(300), 300);
+        assert_eq!(clamp_remote_retire_after_seconds(u64::MAX), MAX_REMOTE_RETIRE_AFTER_SECONDS);
+
+        let mut general = GeneralSettings::default();
+        assert_eq!(general.remote_retire_idle_seconds, 30);
+        assert_eq!(general.remote_retire_busy_seconds, 300);
+        let secs = std::time::Duration::from_secs;
+        assert_eq!(general.remote_retire_limits(), (Some(secs(30)), Some(secs(300))));
+        general.remote_retire_idle_seconds = 0;
+        general.remote_retire_busy_seconds = 0;
+        assert_eq!(general.remote_retire_limits(), (None, None));
+    }
+
     use super::*;
     use crate::platform::SystemColorScheme;
 

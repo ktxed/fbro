@@ -132,6 +132,15 @@ impl PeerTracker {
         })
     }
 
+    /// Peers with at least one authenticated incoming session, with counts.
+    pub fn incoming_sessions(&self) -> Vec<(String, usize)> {
+        self.peers
+            .iter()
+            .filter(|(_, state)| state.incoming > 0)
+            .map(|(peer, state)| (peer.clone(), state.incoming))
+            .collect()
+    }
+
     pub fn register_source(&mut self, source: &str) -> u64 {
         self.removed_sources.remove(source);
         let generation = self
@@ -338,6 +347,16 @@ mod tests {
             !tracker.confirm(&lost),
             "recovery invalidates pending disconnect"
         );
+    }
+
+    #[test]
+    fn incoming_sessions_lists_only_peers_with_live_sessions() {
+        let mut tracker = PeerTracker::default();
+        tracker.incoming("a", true);
+        tracker.incoming("a", true);
+        tracker.incoming("b", true);
+        tracker.incoming("b", false);
+        assert_eq!(tracker.incoming_sessions(), vec![("a".to_string(), 2)]);
     }
 
     #[test]

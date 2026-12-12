@@ -23,7 +23,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{
+    atomic::{AtomicU64, AtomicU8, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -78,6 +81,39 @@ const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(10);
 /// Heartbeat watchdog: if a ping doesn't return in this much time the
 /// session is considered dead.
 const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(5);
+/// While a heartbeat has gone unanswered, probe again this soon instead of
+/// waiting a full `HEARTBEAT_INTERVAL`, so a stall resolves quickly either way.
+const UNRESPONSIVE_PROBE_INTERVAL: Duration = Duration::from_secs(3);
+/// Consecutive unanswered heartbeats that cost us the session. The first one
+/// only marks the source unresponsive; the session is kept.
+const HEARTBEAT_MAX_MISSES: u32 = 2;
+/// Default continuous unreachability (first missed heartbeat or failed connect
+/// until a live session again) after which a source nothing is using is
+/// declared dead and retired: the grey grace period. Configurable
+/// (`general.remoteRetireIdleSeconds`); `None` never retires.
+pub const DEFAULT_RETIRE_IDLE: Duration = Duration::from_secs(30);
+/// The same, while a job (copy, Sync Bro) is reading from the source: long
+/// transfers are worth waiting for, and resume afterwards. Configurable
+/// (`general.remoteRetireBusySeconds`); `None` waits indefinitely.
+pub const DEFAULT_RETIRE_BUSY: Duration = Duration::from_secs(300);
+
+/// The wait that applies right now. Never retiring while idle means never,
+/// whatever the busy wait says; a busy wait is never shorter than the idle one.
+pub fn effective_retire_after(
+    idle: Option<Duration>,
+    busy: Option<Duration>,
+    in_use: bool,
+) -> Option<Duration> {
+    let idle = idle?;
+    if in_use {
+        busy.map(|busy| busy.max(idle))
+    } else {
+        Some(idle)
+    }
+}
+/// Upper bound for one connect attempt. Without it a blackholed host holds the
+/// attempt for the OS TCP timeout, far past the retire threshold.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Maximum backoff between reconnect attempts. Cap rather than letting
 /// it grow unboundedly — once we're at the cap we keep trying every
 /// `RECONNECT_MAX_BACKOFF` indefinitely so the source can recover the
@@ -99,6 +135,107 @@ thread_local! {
     static CURRENT_FILE_OP_JOB: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
+/// The health of `driver` when it is a mounted remote source that panels must
+/// not use right now (not responding, reconnecting, dead). `None` for every
+/// other driver and for a source that is connected or still making its first
+/// connection.
+pub fn unavailable_health(driver: &dyn VfsDriver) -> Option<ConnectionHealth> {
+    let health = driver.as_any().downcast_ref::<SftpFsDriver>()?.health();
+    (!health.allows_switch()).then_some(health)
+}
+
+/// Supervisor timing knobs. Production always uses `Default`; tests shorten them.
+#[derive(Clone, Copy, Debug)]
+pub struct SupervisorTimings {
+    pub heartbeat_interval: Duration,
+    pub heartbeat_timeout: Duration,
+    pub unresponsive_probe_interval: Duration,
+    pub max_missed_heartbeats: u32,
+    /// Grace period for an unused source. `None`: never retire.
+    pub retire_idle: Option<Duration>,
+    /// Grace period while a job is using the source. `None`: wait indefinitely.
+    pub retire_busy: Option<Duration>,
+    pub connect_timeout: Duration,
+}
+
+impl Default for SupervisorTimings {
+    fn default() -> Self {
+        Self {
+            heartbeat_interval: HEARTBEAT_INTERVAL,
+            heartbeat_timeout: HEARTBEAT_TIMEOUT,
+            unresponsive_probe_interval: UNRESPONSIVE_PROBE_INTERVAL,
+            max_missed_heartbeats: HEARTBEAT_MAX_MISSES,
+            retire_idle: Some(DEFAULT_RETIRE_IDLE),
+            retire_busy: Some(DEFAULT_RETIRE_BUSY),
+            connect_timeout: CONNECT_TIMEOUT,
+        }
+    }
+}
+
+/// Outcome of one heartbeat probe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HeartbeatVerdict {
+    Healthy,
+    /// First reply after at least one miss.
+    Recovered,
+    /// A miss, but the session is kept for now.
+    Unresponsive,
+    /// Too many consecutive misses: drop the session.
+    Lost,
+}
+
+#[derive(Default)]
+struct HeartbeatTracker {
+    misses: u32,
+}
+
+impl HeartbeatTracker {
+    fn record(&mut self, answered: bool, max_misses: u32) -> HeartbeatVerdict {
+        if answered {
+            let recovered = self.misses > 0;
+            self.misses = 0;
+            return if recovered { HeartbeatVerdict::Recovered } else { HeartbeatVerdict::Healthy };
+        }
+        self.misses += 1;
+        if self.misses >= max_misses {
+            self.misses = 0;
+            HeartbeatVerdict::Lost
+        } else {
+            HeartbeatVerdict::Unresponsive
+        }
+    }
+
+    fn missing(&self) -> bool {
+        self.misses > 0
+    }
+}
+
+/// How long the source has been continuously unreachable.
+#[derive(Default)]
+struct Outage {
+    since: Option<Instant>,
+}
+
+impl Outage {
+    fn begin(&mut self, now: Instant) {
+        self.since.get_or_insert(now);
+    }
+
+    fn end(&mut self) {
+        self.since = None;
+    }
+
+    /// When the outage turns fatal. `None` while there is no outage, or when
+    /// retirement is switched off.
+    fn deadline(&self, retire_after: Option<Duration>) -> Option<Instant> {
+        self.since.zip(retire_after).map(|(since, after)| since + after)
+    }
+
+    fn expired(&self, now: Instant, retire_after: Option<Duration>) -> bool {
+        self.deadline(retire_after).is_some_and(|deadline| now >= deadline)
+    }
+}
+
 pub struct SftpFsDriver {
     /// Boxed in `Option` solely so `Drop` can move it out and call
     /// `shutdown_background()`. The default `Runtime::drop` is a *blocking*
@@ -112,6 +249,20 @@ pub struct SftpFsDriver {
 /// Shared state between the supervisor and trait methods.
 struct DriverState {
     session: Mutex<SessionState>,
+    /// Lock-free mirror of `session`, so synchronous callers (intent
+    /// handlers deciding whether a panel may switch to this source) never
+    /// wait on the async mutex. Written only through `set_session`.
+    health: AtomicU8,
+    /// Retire waits in milliseconds; 0 means never. Atomic so a settings
+    /// change reaches drivers that are already mounted.
+    retire_idle_ms: AtomicU64,
+    retire_busy_ms: AtomicU64,
+    /// Ids of the jobs currently using this source (`begin_file_op` until
+    /// `end_file_op`), paused or not. Decides which retire wait applies.
+    active_ops: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Signaled when a job starts or ends, so a waiting supervisor re-evaluates
+    /// its retire deadline at once.
+    ops_changed: Notify,
     /// Wakes trait callers when the session transitions to Ready.
     on_ready: Notify,
     /// Signaled by trait methods when an operation failed with a
@@ -131,6 +282,125 @@ struct DriverState {
     job_connections: Mutex<HashMap<String, Arc<Connection>>>,
     /// Stable identities for file operations, independent of their reconnecting sessions.
     transfer_tokens: Mutex<HashMap<String, String>>,
+}
+
+/// What the rest of the app may assume about a mounted remote source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConnectionHealth {
+    /// First connect attempt in flight. Trait calls wait briefly for it.
+    Connecting = 0,
+    /// Live session.
+    Connected = 1,
+    /// Session lost; waiting for the next reconnect attempt.
+    Reconnecting = 2,
+    /// The source stopped answering heartbeats but the session is not yet
+    /// given up on. Not a transition of `SessionState`.
+    Unresponsive = 4,
+    /// Unreachable for the retire threshold; the source is about to be retired.
+    Dead = 3,
+}
+
+impl ConnectionHealth {
+    /// Whether a panel may be switched to this source. A source that is
+    /// still making its first connection is allowed: listing waits for it.
+    pub fn allows_switch(self) -> bool {
+        matches!(self, Self::Connecting | Self::Connected)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Connecting => "connecting",
+            Self::Connected => "connected",
+            Self::Reconnecting => "reconnecting",
+            Self::Unresponsive => "not responding",
+            Self::Dead => "unreachable",
+        }
+    }
+
+    /// The `RemoteSourceStatus.status` string for a state that is not healthy.
+    /// A first connect in flight reports `reconnecting`, as the supervisor's
+    /// opening event does. `None` for a live session.
+    pub fn degraded_status(self) -> Option<&'static str> {
+        match self {
+            Self::Connected => None,
+            Self::Connecting | Self::Reconnecting => Some("reconnecting"),
+            Self::Unresponsive => Some("unresponsive"),
+            Self::Dead => Some("dead"),
+        }
+    }
+
+    /// Discriminants are explicit: they are what the lock-free mirror stores.
+    fn to_u8(self) -> u8 {
+        self as u8
+    }
+
+    fn from_u8(value: u8) -> Self {
+        match value {
+            1 => Self::Connected,
+            2 => Self::Reconnecting,
+            3 => Self::Dead,
+            4 => Self::Unresponsive,
+            _ => Self::Connecting,
+        }
+    }
+}
+
+impl SessionState {
+    fn health(&self) -> ConnectionHealth {
+        match self {
+            SessionState::Idle | SessionState::Connecting => ConnectionHealth::Connecting,
+            SessionState::Ready { .. } => ConnectionHealth::Connected,
+            SessionState::Reconnecting { .. } => ConnectionHealth::Reconnecting,
+            SessionState::Dead { .. } => ConnectionHealth::Dead,
+        }
+    }
+}
+
+impl DriverState {
+    fn in_use(&self) -> bool {
+        !self.active_ops.lock().expect("active_ops poisoned").is_empty()
+    }
+
+    /// The retire wait for the source as it is used right now.
+    fn retire_after(&self) -> Option<Duration> {
+        let load = |ms: &AtomicU64| match ms.load(Ordering::SeqCst) {
+            0 => None,
+            ms => Some(Duration::from_millis(ms)),
+        };
+        effective_retire_after(load(&self.retire_idle_ms), load(&self.retire_busy_ms), self.in_use())
+    }
+
+    fn store_retire_after(&self, idle: Option<Duration>, busy: Option<Duration>) {
+        let ms = |after: Option<Duration>| after.map_or(0, |after| (after.as_millis() as u64).max(1));
+        self.retire_idle_ms.store(ms(idle), Ordering::SeqCst);
+        self.retire_busy_ms.store(ms(busy), Ordering::SeqCst);
+    }
+
+    /// A session that is still `Ready` stopped answering heartbeats. Only a
+    /// live session can become unresponsive.
+    fn mark_unresponsive(&self) {
+        let _ = self.health.compare_exchange(
+            ConnectionHealth::Connected.to_u8(),
+            ConnectionHealth::Unresponsive.to_u8(),
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+    }
+
+    fn mark_responsive(&self) {
+        let _ = self.health.compare_exchange(
+            ConnectionHealth::Unresponsive.to_u8(),
+            ConnectionHealth::Connected.to_u8(),
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+    }
+
+    /// The only way to change `session`, so `health` cannot drift from it.
+    fn set_session(&self, guard: &mut SessionState, next: SessionState) {
+        self.health.store(next.health().to_u8(), Ordering::SeqCst);
+        *guard = next;
+    }
 }
 
 enum SessionState {
@@ -246,6 +516,14 @@ impl SftpFsDriver {
     }
 
     pub fn new(config: SftpDriverConfig, status: Arc<dyn StatusBroadcaster>) -> io::Result<Self> {
+        Self::new_with_timings(config, status, SupervisorTimings::default())
+    }
+
+    pub fn new_with_timings(
+        config: SftpDriverConfig,
+        status: Arc<dyn StatusBroadcaster>,
+        timings: SupervisorTimings,
+    ) -> io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -254,6 +532,11 @@ impl SftpFsDriver {
         let config = Arc::new(config);
         let state = Arc::new(DriverState {
             session: Mutex::new(SessionState::Idle),
+            health: AtomicU8::new(ConnectionHealth::Connecting.to_u8()),
+            retire_idle_ms: AtomicU64::new(0),
+            retire_busy_ms: AtomicU64::new(0),
+            active_ops: Default::default(),
+            ops_changed: Notify::new(),
             on_ready: Notify::new(),
             broken: Notify::new(),
             force_reconnect: Notify::new(),
@@ -261,6 +544,7 @@ impl SftpFsDriver {
             job_connections: Mutex::new(HashMap::new()),
             transfer_tokens: Mutex::new(HashMap::new()),
         });
+        state.store_retire_after(timings.retire_idle, timings.retire_busy);
         // Spawn the supervisor on the dedicated runtime so it stays alive
         // for the driver's lifetime. The runtime's `shutdown_background()`
         // (called from Drop) cancels it.
@@ -268,13 +552,31 @@ impl SftpFsDriver {
             let config = config.clone();
             let state = state.clone();
             let status = status.clone();
-            runtime.spawn(async move { supervisor(config, state, status).await });
+            runtime.spawn(async move { supervisor(config, state, status, timings).await });
         }
         Ok(Self {
             runtime: Some(runtime),
             config,
             state,
         })
+    }
+
+    /// Change how long this source may stay unreachable before it is retired,
+    /// when nothing is using it and while a job is (`None`: never / indefinitely).
+    /// Takes effect the next time the supervisor decides.
+    pub fn set_retire_after(&self, idle: Option<Duration>, busy: Option<Duration>) {
+        self.state.store_retire_after(idle, busy);
+        self.state.ops_changed.notify_waiters();
+    }
+
+    /// Whether a job is using this source right now.
+    pub fn in_use(&self) -> bool {
+        self.state.in_use()
+    }
+
+    /// Current connection health, readable from any thread without blocking.
+    pub fn health(&self) -> ConnectionHealth {
+        ConnectionHealth::from_u8(self.state.health.load(Ordering::SeqCst))
     }
 
     /// Force an immediate reconnect attempt, skipping any pending
@@ -516,18 +818,50 @@ impl Drop for SftpFsDriver {
 
 // ─── Supervisor ───────────────────────────────────────────────────────────────
 
+/// One connect attempt, bounded by `limit` so a blackholed peer cannot hold it
+/// for the OS TCP timeout.
+async fn connect_within(config: &SftpDriverConfig, limit: Duration) -> Result<Connection, VfsError> {
+    match tokio::time::timeout(limit, connect(config)).await {
+        Ok(result) => result,
+        Err(_) => Err(VfsError::IOError(format!(
+            "connect timed out after {}s",
+            limit.as_secs().max(1)
+        ))),
+    }
+}
+
+/// Declare the source dead: terminal until the user forces a reconnect. The
+/// owner of the source list retires it on seeing the `dead` status.
+async fn declare_dead(
+    config: &SftpDriverConfig,
+    state: &DriverState,
+    status: &Arc<dyn StatusBroadcaster>,
+) {
+    let seconds = state.retire_after().map_or(0, |after| after.as_secs());
+    let reason = format!("unreachable for {seconds}s");
+    let mut g = state.session.lock().await;
+    state.set_session(&mut g, SessionState::Dead { reason: reason.clone() });
+    drop(g);
+    eprintln!("[sftp] {}: {reason}; declaring dead", config.source_id);
+    status.emit(&config.source_id, "dead", Some(reason), None);
+}
+
 async fn supervisor(
     config: Arc<SftpDriverConfig>,
     state: Arc<DriverState>,
     status: Arc<dyn StatusBroadcaster>,
+    timings: SupervisorTimings,
 ) {
     // Bootstrap: immediately try to connect (transitions through
     // Connecting on the way to Ready or Reconnecting).
     {
         let mut g = state.session.lock().await;
-        *g = SessionState::Connecting;
+        state.set_session(&mut g, SessionState::Connecting);
     }
     status.emit(&config.source_id, "reconnecting", None, None);
+
+    let mut heartbeat = HeartbeatTracker::default();
+    let mut outage = Outage::default();
 
     loop {
         // Snapshot the current state. We hold the lock only long enough
@@ -564,25 +898,32 @@ async fn supervisor(
                     "[sftp] {}: connecting to {}:{}",
                     config.source_id, config.host, config.port
                 );
-                match connect(&config).await {
+                match connect_within(&config, timings.connect_timeout).await {
                     Ok(conn) => {
+                        heartbeat = HeartbeatTracker::default();
+                        outage.end();
                         let mut g = state.session.lock().await;
-                        *g = SessionState::Ready {
+                        state.set_session(&mut g, SessionState::Ready {
                             conn: Arc::new(conn),
-                        };
+                        });
                         drop(g);
                         state.on_ready.notify_waiters();
                         status.emit(&config.source_id, "connected", None, None);
                         eprintln!("[sftp] {}: connected", config.source_id);
                     }
                     Err(e) => {
+                        let msg = e.to_string();
+                        eprintln!("[sftp] {}: initial connect failed: {msg}", config.source_id);
+                        outage.begin(Instant::now());
+                        if outage.expired(Instant::now(), state.retire_after()) {
+                            declare_dead(&config, &state, &status).await;
+                            continue;
+                        }
                         let attempt = 1u32;
                         let next_at = Instant::now() + backoff_for(attempt);
                         let mut g = state.session.lock().await;
-                        *g = SessionState::Reconnecting { attempt, next_at };
+                        state.set_session(&mut g, SessionState::Reconnecting { attempt, next_at });
                         drop(g);
-                        let msg = e.to_string();
-                        eprintln!("[sftp] {}: initial connect failed: {msg}", config.source_id);
                         status.emit(
                             &config.source_id,
                             "reconnecting",
@@ -593,41 +934,66 @@ async fn supervisor(
                 }
             }
             Action::HeartbeatAndWatch(sftp) => {
+                // After a miss, probe again soon: the stall either clears or
+                // costs us the session quickly.
+                let wait = if heartbeat.missing() {
+                    timings.unresponsive_probe_interval
+                } else {
+                    timings.heartbeat_interval
+                };
                 tokio::select! {
-                    _ = tokio::time::sleep(HEARTBEAT_INTERVAL) => {
+                    _ = tokio::time::sleep(wait) => {
                         let probe = tokio::time::timeout(
-                            HEARTBEAT_TIMEOUT,
+                            timings.heartbeat_timeout,
                             sftp.canonicalize("."),
                         ).await;
-                        let dead = !matches!(probe, Ok(Ok(_)));
-                        if dead {
-                            eprintln!(
-                                "[sftp] {}: heartbeat failed",
-                                config.source_id
-                            );
-                            let mut g = state.session.lock().await;
-                            *g = SessionState::Reconnecting {
-                                attempt: 0,
-                                next_at: Instant::now(),
-                            };
-                            drop(g);
-                            status.emit(
-                                &config.source_id,
-                                "disconnected",
-                                Some("heartbeat failed".to_string()),
-                                None,
-                            );
+                        let answered = matches!(probe, Ok(Ok(_)));
+                        match heartbeat.record(answered, timings.max_missed_heartbeats) {
+                            HeartbeatVerdict::Healthy => {}
+                            HeartbeatVerdict::Recovered => {
+                                eprintln!("[sftp] {}: heartbeat answered again", config.source_id);
+                                outage.end();
+                                state.mark_responsive();
+                                status.emit(&config.source_id, "connected", None, None);
+                            }
+                            HeartbeatVerdict::Unresponsive => {
+                                eprintln!("[sftp] {}: heartbeat unanswered", config.source_id);
+                                outage.begin(Instant::now());
+                                state.mark_unresponsive();
+                                status.emit(
+                                    &config.source_id,
+                                    "unresponsive",
+                                    Some("no heartbeat reply".to_string()),
+                                    None,
+                                );
+                            }
+                            HeartbeatVerdict::Lost => {
+                                eprintln!("[sftp] {}: heartbeat failed", config.source_id);
+                                outage.begin(Instant::now());
+                                let mut g = state.session.lock().await;
+                                state.set_session(&mut g, SessionState::Reconnecting {
+                                    attempt: 0,
+                                    next_at: Instant::now(),
+                                });
+                                drop(g);
+                                status.emit(
+                                    &config.source_id,
+                                    "disconnected",
+                                    Some("heartbeat failed".to_string()),
+                                    None,
+                                );
+                            }
                         }
-                        // healthy: fall through to the loop top
                     }
                     _ = state.broken.notified() => {
                         eprintln!("[sftp] {}: session marked broken", config.source_id);
                         let mut g = state.session.lock().await;
                         if matches!(*g, SessionState::Ready { .. }) {
-                            *g = SessionState::Reconnecting {
+                            outage.begin(Instant::now());
+                            state.set_session(&mut g, SessionState::Reconnecting {
                                 attempt: 0,
                                 next_at: Instant::now(),
-                            };
+                            });
                             drop(g);
                             status.emit(
                                 &config.source_id,
@@ -643,10 +1009,10 @@ async fn supervisor(
                             config.source_id
                         );
                         let mut g = state.session.lock().await;
-                        *g = SessionState::Reconnecting {
+                        state.set_session(&mut g, SessionState::Reconnecting {
                             attempt: 0,
                             next_at: Instant::now(),
-                        };
+                        });
                         drop(g);
                         status.emit(
                             &config.source_id,
@@ -659,47 +1025,78 @@ async fn supervisor(
                 }
             }
             Action::BackoffWait { wait, attempt } => {
-                // Wait for the backoff timer, force-reconnect, or shutdown.
+                // Wake at the backoff, a forced reconnect, shutdown, or the
+                // moment the outage reaches the retire threshold: waiting out
+                // a 30 s backoff must not postpone retirement.
+                let until_retire = outage
+                    .deadline(state.retire_after())
+                    .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+                let sleep_for = until_retire.map_or(wait, |left| left.min(wait));
+                let mut recheck_only = false;
                 tokio::select! {
-                    _ = tokio::time::sleep(wait) => {}
+                    _ = tokio::time::sleep(sleep_for) => {}
                     _ = state.force_reconnect.notified() => {
                         eprintln!(
                             "[sftp] {}: backoff skipped (user requested)",
                             config.source_id
                         );
                     }
+                    // A job started or ended: the applicable wait changed.
+                    _ = state.ops_changed.notified() => { recheck_only = true; }
                     _ = state.shutdown.notified() => return,
+                }
+                if outage.expired(Instant::now(), state.retire_after()) {
+                    declare_dead(&config, &state, &status).await;
+                    continue;
+                }
+                if recheck_only {
+                    // Not time to reconnect yet; recompute the wait and deadline.
+                    continue;
                 }
                 eprintln!(
                     "[sftp] {}: reconnect attempt {}",
                     config.source_id,
                     attempt + 1
                 );
-                match connect(&config).await {
+                let limit = outage
+                    .deadline(state.retire_after())
+                    .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+                    .map_or(timings.connect_timeout, |left| {
+                        left.min(timings.connect_timeout).max(Duration::from_millis(1))
+                    });
+                match connect_within(&config, limit).await {
                     Ok(conn) => {
+                        heartbeat = HeartbeatTracker::default();
+                        outage.end();
                         let mut g = state.session.lock().await;
-                        *g = SessionState::Ready {
+                        state.set_session(&mut g, SessionState::Ready {
                             conn: Arc::new(conn),
-                        };
+                        });
                         drop(g);
                         state.on_ready.notify_waiters();
                         status.emit(&config.source_id, "connected", None, None);
                         eprintln!("[sftp] {}: reconnected", config.source_id);
                     }
                     Err(e) => {
-                        let next_attempt = attempt.saturating_add(1);
-                        let next_at = Instant::now() + backoff_for(next_attempt);
-                        let mut g = state.session.lock().await;
-                        *g = SessionState::Reconnecting {
-                            attempt: next_attempt,
-                            next_at,
-                        };
-                        drop(g);
+                        outage.begin(Instant::now());
                         let msg = e.to_string();
                         eprintln!(
                             "[sftp] {}: reconnect failed (attempt {}): {msg}",
-                            config.source_id, next_attempt
+                            config.source_id,
+                            attempt.saturating_add(1)
                         );
+                        if outage.expired(Instant::now(), state.retire_after()) {
+                            declare_dead(&config, &state, &status).await;
+                            continue;
+                        }
+                        let next_attempt = attempt.saturating_add(1);
+                        let next_at = Instant::now() + backoff_for(next_attempt);
+                        let mut g = state.session.lock().await;
+                        state.set_session(&mut g, SessionState::Reconnecting {
+                            attempt: next_attempt,
+                            next_at,
+                        });
+                        drop(g);
                         status.emit(
                             &config.source_id,
                             "reconnecting",
@@ -712,11 +1109,13 @@ async fn supervisor(
             Action::WaitForKick => {
                 tokio::select! {
                     _ = state.force_reconnect.notified() => {
+                        // A manual reconnect from a dead source starts a fresh outage.
+                        outage.end();
                         let mut g = state.session.lock().await;
-                        *g = SessionState::Reconnecting {
+                        state.set_session(&mut g, SessionState::Reconnecting {
                             attempt: 0,
                             next_at: Instant::now(),
-                        };
+                        });
                         drop(g);
                         status.emit(
                             &config.source_id,
@@ -1040,6 +1439,12 @@ impl VfsDriver for SftpFsDriver {
         CURRENT_FILE_OP_JOB.with(|slot| {
             *slot.borrow_mut() = Some(job_id.to_string());
         });
+        self.state
+            .active_ops
+            .lock()
+            .expect("active_ops poisoned")
+            .insert(job_id.to_string());
+        self.state.ops_changed.notify_waiters();
     }
 
     fn end_file_op(&self, job_id: &str) {
@@ -1053,6 +1458,13 @@ impl VfsDriver for SftpFsDriver {
             self.drop_job_connection(job_id).await;
             self.state.transfer_tokens.lock().await.remove(job_id);
         });
+        self.state
+            .active_ops
+            .lock()
+            .expect("active_ops poisoned")
+            .remove(job_id);
+        // A source that just became unused may already be past its (shorter) idle wait.
+        self.state.ops_changed.notify_waiters();
     }
 
     fn list(
@@ -1816,6 +2228,261 @@ mod tests {
             private,
         }
         .into()
+    }
+
+    fn bare_driver_state() -> DriverState {
+        DriverState {
+            session: Mutex::new(SessionState::Idle),
+            health: AtomicU8::new(ConnectionHealth::Connecting.to_u8()),
+            retire_idle_ms: AtomicU64::new(0),
+            retire_busy_ms: AtomicU64::new(0),
+            active_ops: Default::default(),
+            ops_changed: Notify::new(),
+            on_ready: Notify::new(),
+            broken: Notify::new(),
+            force_reconnect: Notify::new(),
+            shutdown: Notify::new(),
+            job_connections: Mutex::new(HashMap::new()),
+            transfer_tokens: Mutex::new(HashMap::new()),
+        }
+    }
+
+    #[tokio::test]
+    async fn health_mirror_follows_every_session_transition() {
+        let state = bare_driver_state();
+        let health = || ConnectionHealth::from_u8(state.health.load(Ordering::SeqCst));
+        let mut guard = state.session.lock().await;
+        assert_eq!(health(), ConnectionHealth::Connecting);
+
+        let lost = SessionState::Reconnecting { attempt: 1, next_at: Instant::now() };
+        state.set_session(&mut guard, lost);
+        assert_eq!(health(), ConnectionHealth::Reconnecting);
+        assert!(matches!(*guard, SessionState::Reconnecting { .. }));
+
+        state.set_session(&mut guard, SessionState::Connecting);
+        assert_eq!(health(), ConnectionHealth::Connecting);
+
+        state.set_session(&mut guard, SessionState::Dead { reason: "x".into() });
+        assert_eq!(health(), ConnectionHealth::Dead);
+    }
+
+    #[test]
+    fn first_missed_heartbeat_is_unresponsive_and_the_second_loses_the_session() {
+        let mut tracker = HeartbeatTracker::default();
+        assert_eq!(tracker.record(true, 2), HeartbeatVerdict::Healthy);
+        assert_eq!(tracker.record(false, 2), HeartbeatVerdict::Unresponsive);
+        assert!(tracker.missing());
+        assert_eq!(tracker.record(false, 2), HeartbeatVerdict::Lost);
+        assert!(!tracker.missing(), "a lost session starts the next one clean");
+    }
+
+    #[test]
+    fn an_answered_heartbeat_after_a_miss_recovers_once() {
+        let mut tracker = HeartbeatTracker::default();
+        assert_eq!(tracker.record(false, 2), HeartbeatVerdict::Unresponsive);
+        assert_eq!(tracker.record(true, 2), HeartbeatVerdict::Recovered);
+        assert_eq!(tracker.record(true, 2), HeartbeatVerdict::Healthy);
+        // The miss counter restarted: one more miss is only unresponsive again.
+        assert_eq!(tracker.record(false, 2), HeartbeatVerdict::Unresponsive);
+    }
+
+    #[test]
+    fn outage_clock_starts_once_and_expires_at_the_threshold() {
+        let after = Some(Duration::from_secs(60));
+        let start = Instant::now();
+        let mut outage = Outage::default();
+        assert!(!outage.expired(start + Duration::from_secs(120), after), "no outage, nothing to expire");
+        outage.begin(start);
+        outage.begin(start + Duration::from_secs(30)); // later failures keep the first start
+        assert_eq!(outage.deadline(after), Some(start + Duration::from_secs(60)));
+        assert!(!outage.expired(start + Duration::from_secs(59), after));
+        assert!(outage.expired(start + Duration::from_secs(60), after));
+        assert!(
+            !outage.expired(start + Duration::from_secs(86_400), None),
+            "with retirement off an outage never expires"
+        );
+        assert_eq!(outage.deadline(None), None);
+        outage.end();
+        assert!(!outage.expired(start + Duration::from_secs(120), after));
+    }
+
+    #[tokio::test]
+    async fn unresponsive_applies_only_to_a_live_session_and_clears_when_it_answers() {
+        let state = bare_driver_state();
+        let health = || ConnectionHealth::from_u8(state.health.load(Ordering::SeqCst));
+        state.mark_unresponsive();
+        assert_eq!(health(), ConnectionHealth::Connecting, "a source still connecting is not unresponsive");
+
+        let mut guard = state.session.lock().await;
+        let conn_less = SessionState::Reconnecting { attempt: 1, next_at: Instant::now() };
+        state.set_session(&mut guard, conn_less);
+        state.mark_unresponsive();
+        assert_eq!(health(), ConnectionHealth::Reconnecting);
+        drop(guard);
+
+        state.health.store(ConnectionHealth::Connected.to_u8(), Ordering::SeqCst);
+        state.mark_unresponsive();
+        assert_eq!(health(), ConnectionHealth::Unresponsive);
+        assert!(!health().allows_switch());
+        assert_eq!(health().degraded_status(), Some("unresponsive"));
+        state.mark_responsive();
+        assert_eq!(health(), ConnectionHealth::Connected);
+    }
+
+    #[derive(Default)]
+    struct RecordingBroadcaster(std::sync::Mutex<Vec<String>>);
+    impl StatusBroadcaster for RecordingBroadcaster {
+        fn emit(&self, _: &str, status: &str, _: Option<String>, _: Option<u64>) {
+            self.0.lock().unwrap().push(status.to_string());
+        }
+    }
+
+    fn unreachable_driver(
+        status: Arc<RecordingBroadcaster>,
+        idle: Option<Duration>,
+        busy: Option<Duration>,
+    ) -> SftpFsDriver {
+        let identity = Arc::new(Identity {
+            signing: ed25519_dalek::SigningKey::from_bytes(&[0u8; 32]),
+            fingerprint: "fp".to_string(),
+        });
+        SftpFsDriver::new_with_timings(
+            SftpDriverConfig {
+                host: "127.0.0.1".to_string(),
+                port: 1, // loopback refuses immediately
+                user: "fbro".to_string(),
+                identity,
+                expected_peer_fp: "abc".to_string(),
+                path_prefix: "/src".to_string(),
+                source_id: "remote:abc:src".to_string(),
+                allow_ipv6: false,
+                supports_thumbnails: false,
+                supports_manifest: false,
+            },
+            status,
+            SupervisorTimings { retire_idle: idle, retire_busy: busy, ..SupervisorTimings::default() },
+        )
+        .expect("driver")
+    }
+
+    async fn wait_for_health(driver: &SftpFsDriver, wanted: ConnectionHealth) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while driver.health() != wanted {
+            assert!(Instant::now() < deadline, "never reached {wanted:?}, stuck at {:?}", driver.health());
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn the_retire_waits_can_change_after_the_driver_is_mounted() {
+        let status = Arc::new(RecordingBroadcaster::default());
+        let hour = Some(Duration::from_secs(3600));
+        // Starts with waits far beyond the test, so it cannot retire yet.
+        let driver = unreachable_driver(status.clone(), hour, hour);
+        wait_for_health(&driver, ConnectionHealth::Reconnecting).await;
+        assert!(!status.0.lock().unwrap().iter().any(|s| s == "dead"));
+
+        driver.set_retire_after(Some(Duration::from_millis(50)), hour);
+        wait_for_health(&driver, ConnectionHealth::Dead).await;
+
+        // `None` turns retirement off: after a kick it keeps reconnecting.
+        driver.set_retire_after(None, None);
+        driver.force_reconnect();
+        wait_for_health(&driver, ConnectionHealth::Reconnecting).await;
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_ne!(driver.health(), ConnectionHealth::Dead);
+    }
+
+    #[tokio::test]
+    async fn only_a_remote_source_that_is_down_is_reported_unavailable() {
+        use crate::vfs::local::LocalFsDriver;
+        assert!(unavailable_health(&LocalFsDriver).is_none(), "local drivers are never unavailable");
+
+        let status = Arc::new(RecordingBroadcaster::default());
+        let hour = Some(Duration::from_secs(3600));
+        let driver = unreachable_driver(status, hour, hour);
+        wait_for_health(&driver, ConnectionHealth::Reconnecting).await;
+        assert_eq!(unavailable_health(&driver), Some(ConnectionHealth::Reconnecting));
+    }
+
+    #[test]
+    fn the_applicable_retire_wait_depends_on_use_and_never_undercuts_the_idle_wait() {
+        let s = |n| Some(Duration::from_secs(n));
+        assert_eq!(effective_retire_after(s(30), s(300), false), s(30));
+        assert_eq!(effective_retire_after(s(30), s(300), true), s(300));
+        assert_eq!(effective_retire_after(s(30), None, true), None, "never while busy");
+        assert_eq!(effective_retire_after(s(30), None, false), s(30));
+        assert_eq!(effective_retire_after(s(120), s(30), true), s(120), "busy is at least idle");
+        assert_eq!(effective_retire_after(None, s(300), true), None, "idle never means never");
+        assert_eq!(effective_retire_after(None, s(300), false), None);
+    }
+
+    #[test]
+    fn a_source_a_job_is_using_waits_for_the_busy_limit_and_retires_once_unused() {
+        let status = Arc::new(RecordingBroadcaster::default());
+        let driver = unreachable_driver(
+            status.clone(),
+            Some(Duration::from_millis(200)),
+            Some(Duration::from_secs(3600)),
+        );
+        // A copy starts reading from the source before it becomes unreachable.
+        driver.begin_file_op("job-1");
+        assert!(driver.in_use());
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        rt.block_on(async {
+            wait_for_health(&driver, ConnectionHealth::Reconnecting).await;
+            // Well past the idle wait: a busy source must still be here.
+            tokio::time::sleep(Duration::from_millis(900)).await;
+            assert_eq!(driver.health(), ConnectionHealth::Reconnecting, "{:?}", status.0.lock().unwrap());
+        });
+        // The job ends: the source is unused and already past its idle wait.
+        driver.end_file_op("job-1");
+        assert!(!driver.in_use());
+        rt.block_on(wait_for_health(&driver, ConnectionHealth::Dead));
+    }
+
+    #[tokio::test]
+    async fn a_source_unreachable_past_the_threshold_is_declared_dead_and_a_kick_restarts_the_outage() {
+        let status = Arc::new(RecordingBroadcaster::default());
+        let driver = unreachable_driver(status.clone(), Some(Duration::from_millis(300)), Some(Duration::from_secs(3600)));
+
+        wait_for_health(&driver, ConnectionHealth::Dead).await;
+        let seen = status.0.lock().unwrap().clone();
+        assert_eq!(seen.last().map(String::as_str), Some("dead"), "{seen:?}");
+        assert_eq!(seen.iter().filter(|s| *s == "dead").count(), 1, "{seen:?}");
+
+        // A manual reconnect leaves Dead, and the fresh outage retires it again.
+        driver.force_reconnect();
+        wait_for_health(&driver, ConnectionHealth::Reconnecting).await;
+        wait_for_health(&driver, ConnectionHealth::Dead).await;
+        let seen = status.0.lock().unwrap().clone();
+        assert_eq!(seen.iter().filter(|s| *s == "dead").count(), 2, "{seen:?}");
+    }
+
+    #[test]
+    fn only_a_live_session_is_not_degraded() {
+        assert_eq!(ConnectionHealth::Connected.degraded_status(), None);
+        assert_eq!(ConnectionHealth::Connecting.degraded_status(), Some("reconnecting"));
+        assert_eq!(ConnectionHealth::Reconnecting.degraded_status(), Some("reconnecting"));
+        assert_eq!(ConnectionHealth::Dead.degraded_status(), Some("dead"));
+    }
+
+    #[test]
+    fn only_connecting_and_connected_sources_allow_a_switch() {
+        assert!(ConnectionHealth::Connecting.allows_switch());
+        assert!(ConnectionHealth::Connected.allows_switch());
+        assert!(!ConnectionHealth::Reconnecting.allows_switch());
+        assert!(!ConnectionHealth::Unresponsive.allows_switch());
+        assert!(!ConnectionHealth::Dead.allows_switch());
+        for health in [
+            ConnectionHealth::Connecting,
+            ConnectionHealth::Connected,
+            ConnectionHealth::Reconnecting,
+            ConnectionHealth::Unresponsive,
+            ConnectionHealth::Dead,
+        ] {
+            assert_eq!(ConnectionHealth::from_u8(health.to_u8()), health);
+        }
     }
 
     #[tokio::test]

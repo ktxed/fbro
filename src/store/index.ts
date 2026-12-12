@@ -395,6 +395,10 @@ export interface AppState {
    *  `RemoteSourceStatus` events from the BE's SFTP supervisor.
    *  Missing keys are implicitly "connected" / unknown. */
   remoteSourceStatus: Record<string, RemoteSourceStatus>;
+  /** Open incoming SFTP sessions per paired peer fingerprint (peers browsing
+   *  us). Counted from `RemoteSessionStarted`/`Ended`; the backend replays the
+   *  live sessions after every `Welcome`. Missing keys mean none. */
+  incomingSessions: Record<string, number>;
   notifications: NotificationState;
   notificationRequests: NotificationRequest[];
   notificationConnectionReady: boolean;
@@ -492,6 +496,7 @@ const initialState: AppState = {
   sharedFolderInput: { path: "", requestId: null },
   pendingPairing: null,
   remoteSourceStatus: {},
+  incomingSessions: {},
 
   notifications: createNotificationState(),
   notificationRequests: [],
@@ -508,7 +513,7 @@ const initialState: AppState = {
   globalSelections: [],
   fontSize: 13,
   settings: {
-    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, osNotificationsEnabled: true, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
+    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, osNotificationsEnabled: true, remoteRetireIdleSeconds: 30, remoteRetireBusySeconds: 300, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
     modalSizes: {},
   },
 };
@@ -1379,7 +1384,11 @@ function reducer(state: AppState, action: AppAction): AppState {
           // Request-local reply; the preview session owns this ephemeral target.
           return state;
         case "Welcome":
+          // Source health and incoming sessions are transitions only; the
+          // backend replays what is live right after the snapshot, so start
+          // from empty instead of keeping what a previous connection reported.
           return { ...state, sessionId: msg.sessionId, fileServerPort: msg.fileServerPort, fileServerToken: msg.fileServerToken,
+            remoteSourceStatus: {}, incomingSessions: {},
             slots: Object.fromEntries(Object.entries(state.slots).map(([id, slot]) => [id, { ...slot, version: -1 }])),
             notificationConnectionReady: true, notifications: { ...state.notifications, version: -1 } };
         case "PublishNotificationOk":
@@ -1869,10 +1878,15 @@ function reducer(state: AppState, action: AppAction): AppState {
           if (state.pendingPairing?.handshakeId !== msg.handshakeId) return state;
           return { ...state, pendingPairing: null };
         case "RemoteSessionStarted":
-        case "RemoteSessionEnded":
-          // No store mutation today — surface in a future "active connections"
-          // indicator. Drop intentionally to keep the reducer total.
-          return state;
+        case "RemoteSessionEnded": {
+          if (!msg.fingerprint) return state;
+          const current = state.incomingSessions[msg.fingerprint] ?? 0;
+          const count = msg.type === "RemoteSessionStarted" ? current + 1 : Math.max(0, current - 1);
+          const incomingSessions = { ...state.incomingSessions };
+          if (count === 0) delete incomingSessions[msg.fingerprint];
+          else incomingSessions[msg.fingerprint] = count;
+          return { ...state, incomingSessions };
+        }
         case "RemoteSourceStatus": {
           // Drop the entry when the source is healthy — that way the
           // FE's "is it reconnecting?" check is a single map lookup

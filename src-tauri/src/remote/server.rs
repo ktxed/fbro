@@ -95,6 +95,44 @@ impl SessionEvents for GuiSessionEvents {
     }
 }
 
+/// A source declared itself dead (unreachable past the retire threshold). The
+/// peer's unhealthy sources are retired by a GUI connection, which can also
+/// recover the panels showing them; queue the request and wake one.
+async fn queue_peer_retirement(state: &SharedState, source_id: &str) {
+    let Some(peer) = source_id
+        .strip_prefix("remote:")
+        .and_then(|rest| rest.split_once(':'))
+        .map(|(peer, _)| peer.to_string())
+    else {
+        return;
+    };
+    let wakeup = {
+        let mut guard = state.lock().await;
+        if !guard.pending_peer_retirements.contains(&peer) {
+            guard.pending_peer_retirements.push(peer);
+        }
+        guard.background_wakeup.clone()
+    };
+    if let Some(wakeup) = wakeup {
+        let _ = wakeup.send(());
+    }
+}
+
+/// A source is connected again. Panels left `Unreachable` on it refresh
+/// themselves, which needs a GUI connection's intent context; queue and wake.
+async fn queue_source_recovery(state: &SharedState, source_id: &str) {
+    let wakeup = {
+        let mut guard = state.lock().await;
+        if !guard.pending_source_recoveries.iter().any(|id| id == source_id) {
+            guard.pending_source_recoveries.push(source_id.to_string());
+        }
+        guard.background_wakeup.clone()
+    };
+    if let Some(wakeup) = wakeup {
+        let _ = wakeup.send(());
+    }
+}
+
 /// Production `StatusBroadcaster` for the SFTP driver — sends
 /// `RemoteSourceStatus` messages to every connected GUI client.
 pub struct GuiStatusBroadcaster {
@@ -118,6 +156,11 @@ impl GuiStatusBroadcaster {
                         &state, &source_id, generation, status,
                     ).await {
                         continue;
+                    }
+                    if status == "dead" {
+                        queue_peer_retirement(&state, &source_id).await;
+                    } else if status == "connected" {
+                        queue_source_recovery(&state, &source_id).await;
                     }
                 }
                 let senders = state.lock().await.gui_senders.clone();
@@ -147,6 +190,44 @@ impl crate::vfs::sftp::StatusBroadcaster for GuiStatusBroadcaster {
         };
         let _ = self.events.send(msg);
     }
+}
+
+/// Live remote state a freshly connected GUI/observer client cannot learn from
+/// the snapshot: sources that are not healthy, and incoming sessions. Both are
+/// otherwise only announced as transitions, so a reloaded frontend would show
+/// every source as connected and no peer as attached. Replayed with the
+/// ordinary `RemoteSourceStatus` / `RemoteSessionStarted` messages, one
+/// `RemoteSessionStarted` per open session.
+pub async fn live_remote_state_replay(state: &SharedState) -> Vec<ServerMessage> {
+    let guard = state.lock().await;
+    let mut messages = Vec::new();
+    for (source_id, driver) in &guard.drivers {
+        let Some(sftp) = driver.as_any().downcast_ref::<crate::vfs::sftp::SftpFsDriver>() else {
+            continue;
+        };
+        if !guard.sources.contains_key(source_id) {
+            continue;
+        }
+        if let Some(status) = sftp.health().degraded_status() {
+            messages.push(ServerMessage::RemoteSourceStatus {
+                timestamp: now(),
+                source_id: source_id.clone(),
+                status: status.to_string(),
+                message: None,
+                next_retry_at: None,
+            });
+        }
+    }
+    for (fingerprint, sessions) in guard.remote_notifications.incoming_sessions() {
+        for _ in 0..sessions {
+            messages.push(ServerMessage::RemoteSessionStarted {
+                timestamp: now(),
+                fingerprint: fingerprint.clone(),
+                source_id: String::new(),
+            });
+        }
+    }
+    messages
 }
 
 async fn emit_session(state: &SharedState, fingerprint: String, started: bool) {

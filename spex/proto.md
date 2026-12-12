@@ -235,6 +235,15 @@ Every message MUST include a `type` field.
 
 Immediately followed by a `StateSnapshot` which contains usually a default files listing and panel configuration.
 
+For GUI and observer clients the snapshot is followed by a replay of the live
+remote state that is otherwise only announced as transitions: one
+`RemoteSourceStatus` for each mounted remote source whose session is not
+healthy (`unresponsive`, `reconnecting`, or `dead`; a first connect in flight
+counts as `reconnecting`), and one `RemoteSessionStarted` per open incoming session.
+Healthy sources are not replayed. The frontend therefore clears both maps on
+`Welcome`, so a reloaded or reconnected client never shows a stale source as
+connected, and never double-counts sessions.
+
 ---
 
 ## 6. State Model
@@ -395,7 +404,7 @@ atomically with the destination and can display the focused file.
   "tabKind": "listing",
   "tabTitle": null,
   "path": "/home/user",
-  "status": "loading | ready | error",
+  "status": "loading | ready | error | unreachable",
   "sort": {
     "by": "name",
     "order": "asc"
@@ -405,6 +414,15 @@ atomically with the destination and can display the focused file.
   "entries": []
 }
 ```
+
+`unreachable` means the panel's remote source is not usable (not responding,
+reconnecting, or dead). A scan that finds the source in that state sends
+`{ panelEpoch, status: "unreachable" }` at once instead of waiting out the
+driver's reconnect wait on `loading`, and does not fall back to the home folder
+the way other listing failures do. Unlike `error` it carries no message: the
+frontend explains it from the source's `RemoteSourceStatus`. The panel leaves
+the state by itself: when the source reports `connected` the backend rescans
+every panel left `unreachable` on it (internal intent `RefreshUnreachablePanels`).
 
 * `slotId` — id of the slot this panel belongs to. Panels sharing a slot are tabs.
 * `tabKind` — `"listing"` (default folder view), `"terminal"` (promoted PTY), or

@@ -42,6 +42,32 @@ button, which uses the peer's last known address even when discovery is quiet.
 
 ## The connection drops
 
-fbro reconnects by itself, retrying more slowly over time up to every 30
-seconds. Copies that were interrupted can be
-[resumed](../browse-transfer/#resume).
+fbro checks each remote source every few seconds. If a peer stops answering, its
+sources are dimmed in the source bar and show as **Not responding**. If it still
+doesn't answer, fbro reconnects by itself, retrying more slowly over time up to
+every 30 seconds. While a source is dimmed you can't switch a panel to it; click
+it to retry at once.
+
+If the peer stays unreachable, fbro removes its sources from the source bar. How
+long it waits depends on whether anything is using them:
+
+- A peer you are not copying from disappears after **30 seconds** of being dimmed.
+- While a copy or sync is reading from it, fbro waits **5 minutes**, then removes
+  it anyway; that copy stops. When the copy ends first, the short wait applies
+  again.
+
+A panel showing a source that is down says so and offers **Reconnect now** and
+**Go home**. <kbd>R</kbd> reconnects and refreshes, and <kbd>~</kbd> goes to your home
+folder. When the peer is back, the panel refreshes by itself. A panel showing a
+source that was removed goes back to your home folder. Connect to the
+peer again from **Settings → Sharing** to bring the sources back. Copies that were
+interrupted can be [resumed](../browse-transfer/#resume).
+
+Both waits are under **Settings → Sharing → Unreachable peers**. A laptop that
+sleeps or a flaky link can outlast five minutes, so fbro warns you if you choose
+a shorter wait for copies; pick a longer one, or **Wait indefinitely**, for very
+long transfers. **Never** for **Remove after** keeps unreachable sources in the
+list, dimmed, until you remove them yourself.
+
+The **Sources** and **Peers** tabs of the [Jobs dialog](../../files/jobs/) show the
+state of every source and peer live.

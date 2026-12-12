@@ -102,12 +102,50 @@ function ShareTargetGroup({
   );
 }
 
+/** A busy wait shorter than this shows the long-transfer warning. */
+const LONG_TRANSFER_SAFE_SECONDS = 5 * 60;
+
+const IDLE_PRESETS: Array<{ seconds: number; label: string }> = [
+  { seconds: 10, label: "10 seconds" },
+  { seconds: 30, label: "30 seconds (default)" },
+  { seconds: 60, label: "1 minute" },
+  { seconds: 300, label: "5 minutes" },
+  { seconds: 0, label: "Never" },
+];
+
+const BUSY_PRESETS: Array<{ seconds: number; label: string }> = [
+  { seconds: 60, label: "1 minute" },
+  { seconds: 300, label: "5 minutes (default)" },
+  { seconds: 900, label: "15 minutes" },
+  { seconds: 3600, label: "1 hour" },
+  { seconds: 0, label: "Wait indefinitely" },
+];
+
+function durationLabel(seconds: number): string {
+  if (seconds % 3600 === 0) return `${seconds / 3600} hours`;
+  if (seconds % 60 === 0) return `${seconds / 60} minutes`;
+  return `${seconds} seconds`;
+}
+
+/** Presets plus the current value, so a hand-edited setting stays selectable. 0 sorts last. */
+function withCurrent(presets: Array<{ seconds: number; label: string }>, current: number) {
+  if (presets.some((option) => option.seconds === current)) return presets;
+  return [...presets, { seconds: current, label: durationLabel(current) }]
+    .sort((a, b) => (a.seconds || Infinity) - (b.seconds || Infinity));
+}
+
 /**
  * Sharing settings: enable LAN remote access, pick which local sources to
  * expose, manage paired peers, and see / connect to discovered peers.
  */
 export function SettingsSharingTab({ client }: SettingsSharingTabProps) {
   const state = useAppState();
+  const retireIdle = state.settings.general.remoteRetireIdleSeconds;
+  const retireBusy = state.settings.general.remoteRetireBusySeconds;
+  const idleOptions = withCurrent(IDLE_PRESETS, retireIdle);
+  const busyOptions = withCurrent(BUSY_PRESETS, retireBusy);
+  const setRetire = (key: "remoteRetireIdleSeconds" | "remoteRetireBusySeconds", value: number) =>
+    client.sendIntent("SetGeneralOption", undefined, { key, value });
   const dispatch = useAppDispatch();
   const share = state.shareConfig;
   const discovered = state.discoveredPeers;
@@ -770,6 +808,64 @@ export function SettingsSharingTab({ client }: SettingsSharingTabProps) {
             </span>
           </label>
         </div>
+      </section>
+
+      <section className="sharing-card" data-testid="remote-retire-card">
+        <div className="sharing-card__header">
+          <div>
+            <h3>Unreachable peers</h3>
+            <p>
+              A remote source that stops answering is dimmed and cannot be opened. If it
+              stays unreachable, fbro removes it from the source bar after the wait below.
+            </p>
+          </div>
+        </div>
+        <label className="settings-tab__option">
+          <span className="settings-tab__select-label">Remove after</span>
+          <select
+            className="settings-tab__select"
+            data-testid="remote-retire-idle"
+            value={retireIdle}
+            aria-describedby="remote-retire-hint"
+            onChange={(e) => setRetire("remoteRetireIdleSeconds", Number(e.target.value))}
+          >
+            {idleOptions.map((option) => (
+              <option key={option.seconds} value={option.seconds}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+        <label className="settings-tab__option">
+          <span className="settings-tab__select-label">While copying</span>
+          <select
+            className="settings-tab__select"
+            data-testid="remote-retire-busy"
+            value={retireBusy}
+            aria-describedby="remote-retire-hint"
+            disabled={retireIdle === 0}
+            onChange={(e) => setRetire("remoteRetireBusySeconds", Number(e.target.value))}
+          >
+            {busyOptions.map((option) => (
+              <option key={option.seconds} value={option.seconds}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+        {retireIdle !== 0 && retireBusy !== 0 && retireBusy < LONG_TRANSFER_SAFE_SECONDS && (
+          <p className="sharing-warning" role="status" data-testid="remote-retire-warning">
+            Long copies from a peer can outlast a short interruption: a laptop that sleeps
+            or a flaky link is enough. When the source is removed, the copy reading from it
+            stops. You can resume it after connecting again, but a longer wait avoids the
+            interruption altogether.
+          </p>
+        )}
+        <p id="remote-retire-hint" className="sharing-note">
+          <strong>Remove after</strong> applies to a peer nothing is copying from, so it
+          disappears early. <strong>While copying</strong> applies while a copy or sync is
+          reading from it (never shorter than the first wait); when that ends, the first
+          wait applies again. A removed source only leaves this session; Connect brings it
+          back, and interrupted copies resume from where the file stopped.
+          {retireIdle === 0 && " With Never, an unreachable source stays in the list, dimmed, until you remove it."}
+          {retireIdle !== 0 && retireBusy === 0 && " With Wait indefinitely, a source being copied from is never removed."}
+        </p>
       </section>
     </div>
   );

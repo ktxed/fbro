@@ -549,6 +549,10 @@ pub enum PanelStatus {
     Loading,
     Ready,
     Error(String),
+    /// The panel's remote source lost its connection. Distinct from `Error`:
+    /// the panel offers reconnect and go-home, and refreshes itself when the
+    /// source comes back.
+    Unreachable,
 }
 
 impl PanelStatus {
@@ -557,6 +561,7 @@ impl PanelStatus {
             PanelStatus::Loading => "loading",
             PanelStatus::Ready => "ready",
             PanelStatus::Error(_) => "error",
+            PanelStatus::Unreachable => "unreachable",
         }
     }
 }
@@ -670,6 +675,15 @@ pub struct AppState {
     /// Requests from short-lived CLI invocations. They are drained by the
     /// active GUI connection so scans/watchers stay owned by that connection.
     pub pending_cli_opens: Vec<CliOpenRequest>,
+    /// Fingerprints of peers whose sources went `dead` and still have to be
+    /// retired. Queued by the SFTP status task (which has no connection to run
+    /// panel recovery on) and drained by a GUI connection, like CLI opens.
+    pub pending_peer_retirements: Vec<String>,
+    /// Ids of remote sources that just (re)connected. Drained by a GUI
+    /// connection, which refreshes the panels left `Unreachable` on them.
+    pub pending_source_recoveries: Vec<String>,
+    /// Wakes the GUI connections to drain queued work. Set once the server runs.
+    pub background_wakeup: Option<tokio::sync::broadcast::Sender<()>>,
     /// Where notes live. Note intents use only this trait object.
     pub note_store: Arc<dyn crate::notes::NoteStore>,
     /// Source of editor-tab session ids (frontend cache keys).
@@ -1183,6 +1197,9 @@ impl AppState {
             pair_listener_handle: None,
             active_handshakes: HashMap::new(),
             pending_cli_opens: Vec::new(),
+            pending_peer_retirements: Vec::new(),
+            pending_source_recoveries: Vec::new(),
+            background_wakeup: None,
         }
     }
 

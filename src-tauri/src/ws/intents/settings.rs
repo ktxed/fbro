@@ -203,6 +203,26 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                     prepare_notifications = Some(state_guard.notifications.clone());
                 }
             }
+            "remoteRetireIdleSeconds" | "remoteRetireBusySeconds" => {
+                let Some(v) = value.as_u64() else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, &format!("{key} must be a non-negative integer")).await;
+                    return;
+                };
+                let v = crate::state::settings::clamp_remote_retire_after_seconds(v);
+                if key == "remoteRetireIdleSeconds" {
+                    state_guard.settings.general.remote_retire_idle_seconds = v;
+                } else {
+                    state_guard.settings.general.remote_retire_busy_seconds = v;
+                }
+                // Already mounted sources follow the new waits immediately.
+                let (idle, busy) = state_guard.settings.general.remote_retire_limits();
+                for driver in state_guard.drivers.values() {
+                    if let Some(sftp) = driver.as_any().downcast_ref::<crate::vfs::sftp::SftpFsDriver>() {
+                        sftp.set_retire_after(idle, busy);
+                    }
+                }
+            }
             "editorWordWrap" => {
                 let Some(v) = value.as_bool() else {
                     drop(state_guard);
@@ -763,6 +783,8 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 "showButtonBar": general.show_button_bar,
                 "panelMinWidthPercent": general.panel_min_width_percent,
                 "osNotificationsEnabled": general.os_notifications_enabled,
+                "remoteRetireIdleSeconds": general.remote_retire_idle_seconds,
+                "remoteRetireBusySeconds": general.remote_retire_busy_seconds,
                 "editorWordWrap": general.editor_word_wrap,
                 "editorLineNumbers": general.editor_line_numbers,
                 "editorShowWhitespace": general.editor_show_whitespace,

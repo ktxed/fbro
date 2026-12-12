@@ -149,6 +149,8 @@ pub(crate) fn build_state_snapshot(
                     show_button_bar: state.settings.general.show_button_bar,
                     panel_min_width_percent: state.settings.general.panel_min_width_percent,
                     os_notifications_enabled: state.settings.general.os_notifications_enabled,
+                    remote_retire_idle_seconds: state.settings.general.remote_retire_idle_seconds,
+                    remote_retire_busy_seconds: state.settings.general.remote_retire_busy_seconds,
                     editor_word_wrap: state.settings.general.editor_word_wrap,
                     editor_line_numbers: state.settings.general.editor_line_numbers,
                     editor_show_whitespace: state.settings.general.editor_show_whitespace,
@@ -1519,6 +1521,7 @@ pub(crate) async fn update_panel_from_patch(
             panel.status = match status {
                 "ready" => PanelStatus::Ready,
                 "error" => PanelStatus::Error(String::new()),
+                "unreachable" => PanelStatus::Unreachable,
                 _ => PanelStatus::Loading,
             };
         }

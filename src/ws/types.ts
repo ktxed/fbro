@@ -235,7 +235,7 @@ export interface PanelState {
   /** User-supplied tab title; when absent, derived from path/cwd. */
   tabTitle?: string;
   path: string;
-  status: "loading" | "ready" | "error";
+  status: "loading" | "ready" | "error" | "unreachable";
   sourceId: string;
   sort: { by: string; order: "asc" | "desc" };
   filter: null | { mode: string; value: string };
@@ -816,6 +816,10 @@ export interface GeneralSettings {
   /** Smallest share of the panel area, in percent, a panel may be dragged to. */
   panelMinWidthPercent: number;
   osNotificationsEnabled: boolean;
+  /** Seconds an unused remote source may stay unreachable (greyed out) before it is removed; 0 never removes it. */
+  remoteRetireIdleSeconds: number;
+  /** The same while a job is reading from the source; 0 waits indefinitely. */
+  remoteRetireBusySeconds: number;
   /** Built-in editor tabs: wrap long lines. */
   editorWordWrap: boolean;
   /** Built-in editor tabs: line-number gutter. */
@@ -1449,6 +1453,7 @@ export interface RemoteSessionEndedMessage {
 
 export type RemoteSourceStatusValue =
   | "connected"
+  | "unresponsive"
   | "reconnecting"
   | "disconnected"
   | "dead";

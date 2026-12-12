@@ -74,8 +74,49 @@ export async function runRemoteSourceMenu(browser, observer, panelId, source) {
   if ((await tab.getAttribute("aria-selected")) !== "true") {
     throw new Error("Sharing settings… did not select the Sharing tab");
   }
+
+  // An unused unreachable peer disappears early (30 s), one being copied from
+  // waits longer (5 min). A short copying wait warns about long copies.
+  const retireIdle = await browser.$('[data-testid="remote-retire-idle"]');
+  const retireBusy = await browser.$('[data-testid="remote-retire-busy"]');
+  await retireIdle.waitForDisplayed({ timeout: 10_000, timeoutMsg: "Sharing tab has no remove-after control" });
+  const general = () => observer.state.settings.general;
+  if (general().remoteRetireIdleSeconds !== 30 || general().remoteRetireBusySeconds !== 300) {
+    throw new Error("remove-after should default to 30 s idle and 300 s while copying");
+  }
+  if (await browser.$('[data-testid="remote-retire-warning"]').isExisting()) {
+    throw new Error("the default waits must not show the long-copy warning");
+  }
+  await retireBusy.selectByAttribute("value", "60");
+  await waitFor(() => general().remoteRetireBusySeconds === 60, { timeout: 10_000, label: "copying wait set to 1 minute" });
+  await (await browser.$('[data-testid="remote-retire-warning"]')).waitForDisplayed({
+    timeout: 10_000, timeoutMsg: "a short copying wait shows no long-copy warning",
+  });
+  await retireBusy.selectByAttribute("value", "300");
+  await waitFor(() => general().remoteRetireBusySeconds === 300, { timeout: 10_000, label: "copying wait restored" });
+  await waitFor(async () => !(await browser.$('[data-testid="remote-retire-warning"]').isExisting()),
+    { timeout: 10_000, label: "the long-copy warning disappears at 5 minutes" });
   await browser.keys("Escape");
   await waitFor(async () => !(await settings.isDisplayed()), { timeout: 10_000, label: "Settings closed" });
+
+  // The Jobs dialog's Sources tab lists the source with its health.
+  await pressWindowKey(browser, "j");
+  const jobs = await browser.$('[data-modal-id="jobs"]');
+  await jobs.waitForDisplayed({ timeout: 10_000, timeoutMsg: "J did not open the Jobs dialog" });
+  await (await browser.$('[data-testid="jobs-tab-sources"]')).click();
+  const healthRow = `[data-testid="source-health-row"][data-source-id="${cssString(source.id)}"]`;
+  await (await browser.$(healthRow)).waitForDisplayed({ timeout: 10_000, timeoutMsg: "Sources tab has no row for the remote source" });
+  await waitFor(async () => (await browser.$(healthRow).getAttribute("data-health")) === "connected",
+    { timeout: 10_000, label: "Sources tab reports the mounted remote source as connected" });
+  if (!(await browser.$(`${healthRow} [data-testid="source-reconnect"]`).isExisting())) {
+    throw new Error("Sources tab row has no Reconnect now button");
+  }
+  // The Peers tab reports the paired peer we have mounted as connected.
+  await (await browser.$('[data-testid="jobs-tab-peers"]')).click();
+  await waitFor(async () => (await browser.$('[data-testid="peer-row"][data-peer-state="connected"]').isExisting()),
+    { timeout: 10_000, label: "Peers tab shows the mounted peer as connected" });
+  await browser.keys("Escape");
+  await waitFor(async () => !(await jobs.isDisplayed()), { timeout: 10_000, label: "Jobs dialog closed" });
 
   // Force reconnect keeps the source and brings it back to a usable state.
   await openMenuByRightClick(browser, panelId, source.id);

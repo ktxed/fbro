@@ -491,18 +491,31 @@ function openFocusedEntry(client: WsClient, panel: PanelState, sources: Record<s
   return true;
 }
 
-function navigateSource(client: WsClient, panelId: string, panel: PanelState, sources: Record<string, Source>, direction: "next" | "previous") {
+function navigateSource(
+  client: WsClient,
+  panelId: string,
+  panel: PanelState,
+  sources: Record<string, Source>,
+  remoteStatus: Record<string, unknown>,
+  direction: "next" | "previous",
+) {
   const sourceList = Object.values(sources);
   if (sourceList.length <= 1) return false;
 
   const current = sourceList.findIndex((source) => source.id === panel.sourceId);
   if (current === -1) return false;
 
-  const nextIndex = direction === "previous"
-    ? (current - 1 + sourceList.length) % sourceList.length
-    : (current + 1) % sourceList.length;
-  client.sendIntent("NavigateToSource", panelId, { sourceId: sourceList[nextIndex].id });
-  return true;
+  // The backend refuses a switch to a remote source that has lost its
+  // session. Skip those here so cycling lands on the next usable source
+  // instead of bouncing off the refusal.
+  const step = direction === "previous" ? -1 : 1;
+  for (let offset = 1; offset < sourceList.length; offset += 1) {
+    const candidate = sourceList[(((current + step * offset) % sourceList.length) + sourceList.length) % sourceList.length];
+    if (candidate.kind === "remote" && remoteStatus[candidate.id]) continue;
+    client.sendIntent("NavigateToSource", panelId, { sourceId: candidate.id });
+    return true;
+  }
+  return false;
 }
 
 export function getCommand(commands: Record<string, InteractiveCommand>, commandId: string) {
@@ -931,9 +944,9 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       return true;
     }
     case "panel.source.next":
-      return focused ? navigateSource(client, focused.panelId, focused.panel, context.sources ?? state.sources, "next") : false;
+      return focused ? navigateSource(client, focused.panelId, focused.panel, context.sources ?? state.sources, state.remoteSourceStatus, "next") : false;
     case "panel.source.previous":
-      return focused ? navigateSource(client, focused.panelId, focused.panel, context.sources ?? state.sources, "previous") : false;
+      return focused ? navigateSource(client, focused.panelId, focused.panel, context.sources ?? state.sources, state.remoteSourceStatus, "previous") : false;
     case "panel.filter.open":
       if (!focused || !context.onOpenFilter) return false;
       context.onOpenFilter(focused.panel.filter?.value ?? "");

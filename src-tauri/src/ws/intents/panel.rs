@@ -184,6 +184,18 @@ impl FocusArgs {
 /// space. Triggered by the `panel.refresh` command (default key `r`).
 async fn refresh(scope: &Value, ctx: &mut IntentContext<'_>) {
     let panel_id = resolve_panel_id(scope, ctx.state).await;
+    // Refresh on a panel whose remote source is down is also "retry now":
+    // skip the reconnect backoff. The panel refreshes itself when it is back.
+    {
+        let guard = ctx.state.lock().await;
+        if let Some(driver) = guard.panels.get(&panel_id).and_then(|panel| guard.drivers.get(&panel.source_id)) {
+            if crate::vfs::sftp::unavailable_health(driver.as_ref()).is_some() {
+                if let Some(sftp) = driver.as_any().downcast_ref::<crate::vfs::sftp::SftpFsDriver>() {
+                    sftp.force_reconnect();
+                }
+            }
+        }
+    }
     let (cursor_hint, selection_names) = {
         let state_guard = ctx.state.lock().await;
         let names = selected_names_for(&state_guard, &panel_id);

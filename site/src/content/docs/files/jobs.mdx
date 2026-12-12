@@ -45,6 +45,19 @@ progress. Click a job to open its dialog again.
   cancelled.
 - **Finished File Jobs**: what completed, including errors.
 
+The **Sources** tab lists every mounted remote source with its state: Connected,
+Not responding, Reconnecting (with a countdown to the next attempt), Disconnected or
+Unreachable. A source that stays unreachable is removed from the list: after 30 seconds if no copy
+is using it, after 5 minutes if one is.
+The tab title shows how many are down. **Reconnect now** retries a source
+immediately. fbro does not switch a panel to a source that is down.
+
+The **Peers** tab is a live view of your paired fbros: whether each is connected,
+partly down, not responding, reconnecting or not seen on the network, its address and when it
+was last seen, how many of its sources you have open (and how many of those are
+down), and how many sessions it has open on your machine. Peers announced on the
+network but not paired are listed below.
+
 Expand a job to see its files. On a file row, <kbd>C</kbd> copies its full path
 and <kbd>G</kbd> jumps to its location in the panel. Press
 <Shortcut id="app.open_jobs" /> again or <kbd>Escape</kbd> to close the dialog.

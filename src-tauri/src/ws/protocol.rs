@@ -665,8 +665,9 @@ pub enum ServerMessage {
         timestamp: u64,
         #[serde(rename = "sourceId")]
         source_id: String,
-        /// One of: `"connected"`, `"reconnecting"`, `"disconnected"`,
-        /// `"dead"`.
+        /// One of: `"connected"`, `"unresponsive"` (a heartbeat went
+        /// unanswered, session kept), `"reconnecting"`, `"disconnected"`,
+        /// `"dead"` (unreachable for a minute; the source is retired).
         status: String,
         /// Human-readable reason. Set when `status != "connected"`.
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -821,6 +822,8 @@ pub struct GeneralSettingsSchema {
     pub show_button_bar: bool,
     pub panel_min_width_percent: u8,
     pub os_notifications_enabled: bool,
+    pub remote_retire_idle_seconds: u64,
+    pub remote_retire_busy_seconds: u64,
     pub editor_word_wrap: bool,
     pub editor_line_numbers: bool,
     pub editor_show_whitespace: bool,

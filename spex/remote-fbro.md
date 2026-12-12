@@ -67,7 +67,73 @@ disarms itself after 4 s).
 
 - **Shared session** for browsing/listing/reads: a single persistent SFTP
   session managed by a supervisor task with ~10 s heartbeats and automatic
-  reconnect (exponential backoff, capped at 30 s).
+  reconnect (exponential backoff, capped at 30 s). Each connect attempt is
+  bounded to 15 s, so a blackholed host cannot stall the supervisor.
+- **Heartbeat verdicts.** A 5 s ping that goes unanswered marks the source
+  `unresponsive` (status `unresponsive`, session kept, re-probed every 3 s). A
+  second consecutive miss drops the session (`disconnected`, then
+  `reconnecting`). An answer after a miss clears it (`connected`).
+- **Retirement.** The supervisor times a continuous outage from the first missed
+  heartbeat, broken session or failed connect until a live session returns: the
+  grey grace period. The wait that ends it depends on use. A source no job is
+  using retires after `general.remoteRetireIdleSeconds` (default 30 s, `0` =
+  never), so an abandoned peer disappears early. A source a job is reading from
+  (`begin_file_op` until `end_file_op`, tracked per driver in `active_ops`,
+  paused or not; copies and Sync Bro manifests alike) waits
+  `remoteRetireBusySeconds` (default 300 s, never shorter than the idle wait,
+  `0` = indefinitely). `effective_retire_after` picks the wait at each decision,
+  and a job starting or ending wakes a waiting supervisor so the deadline is
+  recomputed at once: when the last job ends, an outage already past the idle
+  wait retires immediately. Both values are adjustable live. Past its wait the
+  supervisor enters `Dead`, emits `dead` and stops retrying; a manual reconnect
+  leaves `Dead` and starts a fresh outage. The status task
+  queues the peer's fingerprint in `pending_peer_retirements` and wakes a GUI
+  connection, which runs the internal intent `RetireRemotePeer`
+  (`ws/intents/remote.rs`). It removes every source of that peer whose driver is
+  not `Connected` (a recovered sibling stays), recovers panels showing them to
+  home, patches the sources to all GUI clients, and publishes a warning
+  notification. Retirement is session-only. A copy still reading from the source
+  after the busy wait fails on its next read, and Settings → Sharing warns while
+  the busy wait is under 5 minutes; like `RemoveRemoteSource`, Connect or Retry
+  last re-adds the sources and the copy can resume.
+- **Panels on an unavailable source.** A scan on a source that is
+  `Unresponsive`, `Reconnecting` or `Dead` does not sit on the loading throbber
+  and does not jump to the home folder. It reports the panel status
+  `unreachable` ([proto.md](proto.md)), and the panel shows
+  `RemoteUnavailableNotice`: the source, why, and two ways out. **Reconnect now**
+  (the same as `ReconnectRemoteSource`) and **Go home** (`NavigateHome`). The
+  keyboard has both: Refresh (`R`) also skips the reconnect backoff, and Go Home
+  (`~`) leaves a remote panel for the local home folder. When the source
+  connects again, the backend queues `RefreshUnreachablePanels` and the panel
+  (tabs included) rescans itself. A panel that still lists entries from before
+  the source went away shows the same notice as a compact banner above them.
+  `NavigateHome` on any remote panel, reachable or not, now switches to the
+  local home source instead of asking the peer to list the local home path.
+- **Unavailable sources cannot be entered.** The driver mirrors its session
+  state into a lock-free `ConnectionHealth` (`SftpFsDriver::health`), written
+  only through `DriverState::set_session` so it cannot drift from the session.
+  `Connecting` and `Connected` allow a switch (a first connect is waited for by
+  the first listing); `Unresponsive`, `Reconnecting` and `Dead` do not. `NavigateToSource` and
+  the regular-source branch of `NavigateToHistoryEntry` consult
+  `switch_blocker` (`ws/intents/navigation.rs`) before touching the panel, so a
+  refused switch changes nothing, not even an open shadow source. The refusal is
+  a recoverable `NAVIGATE_FAILED` error (`HISTORY_ENTRY_UNAVAILABLE` for history)
+  naming the source and its state. The frontend click on a degraded source
+  already sends `ReconnectRemoteSource` instead, and the next/previous source
+  commands skip sources that have a status entry. A panel already showing the
+  source, including its tabs, stays where it is until the source is retired.
+  The source bar dims a source that has a status entry.
+- **Live view in the Jobs dialog.** The Sources tab lists each mounted remote
+  source with its status (a source without a status entry is connected, a
+  reconnecting one shows its next-attempt countdown) and a Reconnect now action.
+  The Peers tab lists paired peers, merging three kinds of evidence from
+  strongest to weakest: our mounted sources (all healthy: Connected; some down:
+  Partly down; all down: Reconnecting or Unreachable), then a fresh mDNS entry
+  (resolved within 30 s, as in Settings → Sharing) or an incoming session
+  (On the network), else Not seen. Each row also shows the address and age,
+  how many sources we browse on the peer and how many are down, and how many
+  incoming sessions the peer holds on us. Unpaired mDNS peers are listed
+  separately. Incoming sessions are counted from `RemoteSessionStarted/Ended`.
 - **Per-job connections** for file operations: each copy/transfer job gets its
   own dedicated SFTP connection (`job_sftp` / `drop_job_connection`, scoped by
   `begin_file_op` / `end_file_op` and the `CURRENT_FILE_OP_JOB` thread-local) so

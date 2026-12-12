@@ -372,6 +372,27 @@ pub async fn recover_panel_to_home(
     Some(ScanHandle { handle })
 }
 
+async fn send_unreachable(
+    tx: &mpsc::Sender<ServerMessage>,
+    panel_id: &str,
+    panel_epoch: u64,
+    version_base: u64,
+) {
+    eprintln!("[scan] source unreachable: panel={panel_id} epoch={panel_epoch}");
+    let _ = tx
+        .send(ServerMessage::StatePatch {
+            timestamp: crate::ws::protocol::now(),
+            domain: "panels".to_string(),
+            entity_id: Some(panel_id.to_string()),
+            version: version_base + 1,
+            patch: serde_json::json!({
+                "panelEpoch": panel_epoch,
+                "status": "unreachable",
+            }),
+        })
+        .await;
+}
+
 pub async fn run_scan(
     panel_id: String,
     mut source_id: String,
@@ -396,6 +417,12 @@ pub async fn run_scan(
         "[scan] started: panel={panel_id} source={source_id} path={path} epoch={panel_epoch} version_base={version_base} atomic={atomic}"
     );
     let entries = loop {
+        // A remote source that is down answers nothing for seconds. Say so at
+        // once instead of holding the panel on the loading throbber.
+        if crate::vfs::sftp::unavailable_health(driver.as_ref()).is_some() {
+            send_unreachable(&tx, &panel_id, panel_epoch, version_base).await;
+            return;
+        }
         let path_clone = path.clone();
         let sort_clone = sort.clone();
         let filter_clone = filter.clone();
@@ -414,6 +441,12 @@ pub async fn run_scan(
                 break e;
             }
             Ok(Err(err)) => {
+                // The source dropped while listing: that is "unreachable", not
+                // a folder to abandon (no silent jump home).
+                if crate::vfs::sftp::unavailable_health(driver.as_ref()).is_some() {
+                    send_unreachable(&tx, &panel_id, panel_epoch, version_base).await;
+                    return;
+                }
                 if allow_recovery && should_recover_scan_error(&err) {
                     if let Some(recovery) = prepare_panel_home_recovery(
                         &panel_id,
@@ -849,6 +882,21 @@ pub async fn run_scan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn an_unreachable_source_is_reported_as_its_own_panel_status() {
+        let (tx, mut rx) = mpsc::channel(1);
+        send_unreachable(&tx, "left", 7, 41).await;
+        let ServerMessage::StatePatch { domain, entity_id, version, patch, .. } = rx.recv().await.unwrap() else {
+            panic!("expected a panel patch");
+        };
+        assert_eq!(domain, "panels");
+        assert_eq!(entity_id.as_deref(), Some("left"));
+        assert_eq!(version, 42);
+        assert_eq!(patch["status"], "unreachable");
+        assert_eq!(patch["panelEpoch"], 7);
+        assert!(patch.get("error").is_none(), "no raw driver error reaches the panel");
+    }
 
     fn entry(name: &str) -> EntrySchema {
         EntrySchema {

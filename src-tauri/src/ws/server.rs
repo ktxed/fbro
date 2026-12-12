@@ -61,6 +61,7 @@ pub async fn start(
     ));
     tokio::spawn(crate::ws::appearance::run_theme_watcher(Arc::clone(&state)));
     let (cli_open_notify_tx, _) = broadcast::channel::<()>(16);
+    state.lock().await.background_wakeup = Some(cli_open_notify_tx.clone());
 
     loop {
         match listener.accept().await {
@@ -217,6 +218,9 @@ async fn handle_connection(
             domains.notifications = notification_snapshot;
         }
         let _ = send_msg(&mut ws_tx, &snapshot).await;
+        for message in crate::remote::server::live_remote_state_replay(&state).await {
+            let _ = send_msg(&mut ws_tx, &message).await;
+        }
     } else {
         // Non-GUI clients (viewers) don't get the full snapshot but still need
         // display settings so they render consistently with the main window.
@@ -397,6 +401,18 @@ async fn handle_connection(
             &volume_watcher,
         )
         .await;
+        drain_remote_work(
+            &state,
+            &tx,
+            &mut scan_handles,
+            &mut decision_senders,
+            &app_handle,
+            &dir_size_queue,
+            &viewer_prefetch,
+            &watcher_cmd_tx,
+            &volume_watcher,
+        )
+        .await;
     }
 
     'connection: loop {
@@ -543,6 +559,17 @@ async fn handle_connection(
 
             Ok(_) = cli_open_notify_rx.recv(), if is_gui => {
                 drain_cli_open_requests(
+                    &state,
+                    &tx,
+                    &mut scan_handles,
+                    &mut decision_senders,
+                    &app_handle,
+                    &dir_size_queue,
+                    &viewer_prefetch,
+                    &watcher_cmd_tx,
+                    &volume_watcher,
+                ).await;
+                drain_remote_work(
                     &state,
                     &tx,
                     &mut scan_handles,
@@ -700,6 +727,50 @@ async fn drain_cli_open_requests(
             &mut ctx,
         )
         .await;
+    }
+}
+
+/// Runs queued remote-source work through the ordinary intent path: retiring
+/// an unreachable peer's sources (which also recovers the panels showing them)
+/// and refreshing panels whose source came back.
+async fn drain_remote_work(
+    state: &SharedState,
+    tx: &mpsc::Sender<ServerMessage>,
+    scan_handles: &mut HashMap<String, ScanHandle>,
+    decision_senders: &mut HashMap<String, mpsc::Sender<DecisionResponse>>,
+    app_handle: &tauri::AppHandle,
+    dir_size_queue: &Arc<DirSizeQueue>,
+    viewer_prefetch: &Arc<ViewerPrefetchQueue>,
+    watcher_cmd_tx: &mpsc::Sender<WatcherCommand>,
+    volume_watcher: &Arc<dyn crate::platform::VolumeWatcher>,
+) {
+    let (retirements, recoveries) = {
+        let mut state_guard = state.lock().await;
+        (
+            std::mem::take(&mut state_guard.pending_peer_retirements),
+            std::mem::take(&mut state_guard.pending_source_recoveries),
+        )
+    };
+
+    let work = retirements
+        .into_iter()
+        .map(|fingerprint| ("RetireRemotePeer", serde_json::json!({ "fingerprint": fingerprint })))
+        .chain(recoveries.into_iter().map(|source_id| {
+            ("RefreshUnreachablePanels", serde_json::json!({ "sourceId": source_id }))
+        }));
+    for (intent, args) in work {
+        let mut ctx = IntentContext {
+            state,
+            tx,
+            scan_handles,
+            decision_senders,
+            app_handle,
+            dir_size_queue,
+            viewer_prefetch,
+            watcher_cmd_tx,
+            volume_watcher,
+        };
+        crate::ws::intents::dispatch(intent, &serde_json::Value::Null, &args, &mut ctx).await;
     }
 }
 

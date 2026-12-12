@@ -32,6 +32,8 @@ pub async fn handle(name: &str, args: &Value, ctx: &mut IntentContext<'_>) {
         "DisconnectRemotePeer" => disconnect(args, ctx).await,
         "ReconnectRemoteSource" => reconnect_source(args, ctx).await,
         "RemoveRemoteSource" => remove_source(args, ctx).await,
+        "RetireRemotePeer" => retire_peer(args, ctx).await,
+        "RefreshUnreachablePanels" => refresh_unreachable_panels(args, ctx).await,
         "RetryLastPeer" => retry_last_peer(args, ctx).await,
         other => eprintln!("[remote] unknown intent {other}"),
     }
@@ -200,9 +202,9 @@ async fn connect_to_endpoint(
     let identity = ensure_identity(ctx)
         .await
         .map_err(|e| format!("identity: {e}"))?;
-    let allow_ipv6 = {
+    let (allow_ipv6, retire_limits) = {
         let state = ctx.state.lock().await;
-        state.share_config.allow_ipv6
+        (state.share_config.allow_ipv6, state.settings.general.remote_retire_limits())
     };
 
     // First, list the SFTP root with a probe driver to discover the shared
@@ -220,6 +222,7 @@ async fn connect_to_endpoint(
         false,
         false,
         Arc::new(crate::vfs::sftp::NoopStatusBroadcaster),
+        retire_limits,
     ) {
         Ok(d) => d,
         Err(e) => return Err(format!("driver build: {e}")),
@@ -288,6 +291,7 @@ async fn connect_to_endpoint(
             remote_source.supports_thumbnails,
             remote_source.supports_manifest,
             status,
+            retire_limits,
         ) {
             Ok(d) => d,
             Err(e) => {
@@ -414,6 +418,167 @@ async fn remove_source(args: &Value, ctx: &mut IntentContext<'_>) {
     push_sources_patch(ctx).await;
 }
 
+/// Ids of `peer`'s remote sources that must go: every one whose session is not
+/// healthy. A source that is connected again (a manual reconnect, or a sibling
+/// that recovered first) stays.
+fn retire_candidates(
+    sources: &std::collections::HashMap<String, Source>,
+    health_of: impl Fn(&str) -> Option<crate::vfs::sftp::ConnectionHealth>,
+    peer: &str,
+) -> Vec<String> {
+    use crate::vfs::sftp::ConnectionHealth;
+    let mut ids: Vec<String> = sources
+        .iter()
+        .filter(|(_, source)| source.kind == "remote" && source.peer_id.as_deref() == Some(peer))
+        .filter(|(id, _)| health_of(id).is_some_and(|health| health != ConnectionHealth::Connected))
+        .map(|(id, _)| id.clone())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// A remote source is connected again: rescan every panel (tabs included) that
+/// was left `Unreachable` on it, so it leaves that state by itself.
+async fn refresh_unreachable_panels(args: &Value, ctx: &mut IntentContext<'_>) {
+    let Some(source_id) = args.get("sourceId").and_then(Value::as_str) else {
+        return;
+    };
+    let panels = {
+        let guard = ctx.state.lock().await;
+        unreachable_panels_on(
+            guard.panels.iter().map(|(id, panel)| (id.as_str(), panel.source_id.as_str(), &panel.status)),
+            source_id,
+        )
+    };
+    for panel_id in panels {
+        crate::ws::runtime::rescan_panel(
+            &panel_id,
+            ctx.state,
+            ctx.tx,
+            ctx.scan_handles,
+            None,
+            None,
+            ctx.dir_size_queue,
+            ctx.watcher_cmd_tx,
+        )
+        .await;
+    }
+}
+
+/// Ids of the panels showing `source_id` whose status is `Unreachable`.
+fn unreachable_panels_on<'a>(
+    panels: impl Iterator<Item = (&'a str, &'a str, &'a crate::state::PanelStatus)>,
+    source_id: &str,
+) -> Vec<String> {
+    let mut ids: Vec<String> = panels
+        .filter(|(_, panel_source, status)| {
+            *panel_source == source_id && matches!(status, crate::state::PanelStatus::Unreachable)
+        })
+        .map(|(id, _, _)| id.to_string())
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// Retire a peer's unreachable sources. Triggered when a source's supervisor
+/// declares it `dead` (unreachable for a minute), and queued through
+/// `pending_peer_retirements` so it runs on a GUI connection: panels showing a
+/// retired source fall back to home like they do when a driver disappears.
+/// Session-only, like `RemoveRemoteSource`: Connect or Retry last re-adds them.
+async fn retire_peer(args: &Value, ctx: &mut IntentContext<'_>) {
+    let Some(fingerprint) = args.get("fingerprint").and_then(Value::as_str) else {
+        return;
+    };
+    let (retired, peer_name, panels) = {
+        let mut guard = ctx.state.lock().await;
+        let state = &mut *guard;
+        let retired = retire_candidates(
+            &state.sources,
+            |id| {
+                state
+                    .drivers
+                    .get(id)?
+                    .as_any()
+                    .downcast_ref::<SftpFsDriver>()
+                    .map(SftpFsDriver::health)
+            },
+            fingerprint,
+        );
+        for id in &retired {
+            state.sources.remove(id);
+            state.drivers.remove(id);
+        }
+        let peer_name = state
+            .share_config
+            .paired_peers
+            .get(fingerprint)
+            .map(|peer| peer.name.clone())
+            .unwrap_or_else(|| "remote fbro".to_string());
+        let panels: Vec<String> = state
+            .panels
+            .iter()
+            .filter(|(_, panel)| {
+                retired.contains(&panel.source_id)
+                    || panel
+                        .shadow_source
+                        .as_ref()
+                        .is_some_and(|shadow| retired.contains(&shadow.parent_source_id))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        (retired, peer_name, panels)
+    };
+    if retired.is_empty() {
+        return;
+    }
+    eprintln!("[remote] retiring {} unreachable source(s) of {peer_name}", retired.len());
+    for id in &retired {
+        crate::notifications::remote::source_removed(ctx.state, id).await;
+    }
+    // Every GUI client, not just the draining connection, must drop the sources.
+    let (patch, senders, notifications) = {
+        let state = ctx.state.lock().await;
+        (
+            ServerMessage::StatePatch {
+                timestamp: now(),
+                domain: "sources".to_string(),
+                entity_id: None,
+                version: 0,
+                patch: serde_json::json!({ "sources": build_sources_json(&state) }),
+            },
+            state.gui_senders.clone(),
+            state.notifications.clone(),
+        )
+    };
+    let _ = ctx.tx.send(patch.clone()).await;
+    for sender in senders {
+        let _ = sender.try_send(patch.clone());
+    }
+    for panel_id in panels {
+        if let Some(handle) = crate::jobs::scan::recover_panel_to_home(
+            &panel_id,
+            format!("{peer_name} is unreachable; its sources were removed."),
+            ctx.tx,
+            ctx.state,
+            ctx.dir_size_queue,
+            ctx.watcher_cmd_tx,
+        )
+        .await
+        {
+            ctx.scan_handles.insert(panel_id, handle);
+        }
+    }
+    notifications.publish(crate::notifications::NotificationInput {
+        message: format!(
+            "{peer_name} stopped responding: its {} source{} removed. Any copy that was reading from it stopped and can be resumed after you connect again (Settings → Sharing, where you can also change how long fbro waits).",
+            retired.len(),
+            if retired.len() == 1 { " was" } else { "s were" },
+        ),
+        level: Some(crate::notifications::NotificationLevel::Warning),
+        channels: None,
+    });
+}
+
 fn build_driver(
     host: &str,
     port: u16,
@@ -425,8 +590,9 @@ fn build_driver(
     supports_thumbnails: bool,
     supports_manifest: bool,
     status: Arc<dyn crate::vfs::sftp::StatusBroadcaster>,
+    retire_limits: (Option<std::time::Duration>, Option<std::time::Duration>),
 ) -> Result<SftpFsDriver, String> {
-    SftpFsDriver::new(
+    SftpFsDriver::new_with_timings(
         SftpDriverConfig {
             host: host.to_string(),
             port,
@@ -440,6 +606,11 @@ fn build_driver(
             supports_manifest,
         },
         status,
+        crate::vfs::sftp::SupervisorTimings {
+            retire_idle: retire_limits.0,
+            retire_busy: retire_limits.1,
+            ..Default::default()
+        },
     )
     .map_err(|e| e.to_string())
 }
@@ -608,5 +779,73 @@ mod remote_remove_tests {
         drivers.remove("remote:fp:alpha");
         assert!(!take_remote_source(&mut sources, &mut drivers, "remote:fp:alpha"));
         assert!(sources.contains_key("remote:fp:alpha"));
+    }
+}
+
+#[cfg(test)]
+mod remote_retire_tests {
+    use super::{retire_candidates, unreachable_panels_on};
+    use crate::state::{PanelStatus, Source};
+    use crate::vfs::sftp::ConnectionHealth;
+    use std::collections::HashMap;
+
+    fn remote(id: &str, peer: &str) -> (String, Source) {
+        (id.to_string(), Source {
+            id: id.to_string(),
+            name: id.to_string(),
+            kind: "remote".to_string(),
+            supports: vec![],
+            root_path: String::new(),
+            mounted: true,
+            device_path: None,
+            shadow: false,
+            icon_name: None,
+            sort_priority: 200,
+            read_only: true,
+            peer_id: Some(peer.to_string()),
+        })
+    }
+
+    #[test]
+    fn only_unhealthy_sources_of_that_peer_are_retired() {
+        let sources: HashMap<String, Source> = [
+            remote("remote:a:docs", "a"),
+            remote("remote:a:media", "a"),
+            remote("remote:a:photos", "a"),
+            remote("remote:b:docs", "b"),
+        ].into_iter().collect();
+        let health = |id: &str| match id {
+            "remote:a:docs" => Some(ConnectionHealth::Dead),
+            "remote:a:media" => Some(ConnectionHealth::Reconnecting),
+            "remote:a:photos" => Some(ConnectionHealth::Connected), // recovered meanwhile
+            "remote:b:docs" => Some(ConnectionHealth::Dead),         // another peer
+            _ => None,
+        };
+        assert_eq!(
+            retire_candidates(&sources, health, "a"),
+            vec!["remote:a:docs".to_string(), "remote:a:media".to_string()],
+        );
+    }
+
+    #[test]
+    fn sources_without_a_remote_driver_are_never_retired() {
+        let sources: HashMap<String, Source> = [remote("remote:a:docs", "a")].into_iter().collect();
+        assert!(retire_candidates(&sources, |_| None, "a").is_empty());
+    }
+
+    #[test]
+    fn only_unreachable_panels_on_the_recovered_source_are_refreshed() {
+        let panels = [
+            ("left", "remote:a:docs", PanelStatus::Unreachable),
+            ("left-tab-2", "remote:a:docs", PanelStatus::Unreachable),
+            ("right", "remote:a:docs", PanelStatus::Ready),
+            ("other", "remote:a:media", PanelStatus::Unreachable),
+            ("loading", "remote:a:docs", PanelStatus::Loading),
+        ];
+        let found = unreachable_panels_on(
+            panels.iter().map(|(id, source, status)| (*id, *source, status)),
+            "remote:a:docs",
+        );
+        assert_eq!(found, vec!["left".to_string(), "left-tab-2".to_string()]);
     }
 }
