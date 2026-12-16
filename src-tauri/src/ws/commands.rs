@@ -700,6 +700,7 @@ pub(crate) fn build_interactive_commands_for(
             vec![mod_binding(mac, "t", true), mod_binding(mac, "Enter", true)],
             None,
         ),
+        command("panel.disk_space", "Panel", "Disk Space Explorer", vec![], None),
         command(
             "panel.tab.new",
             "Panel",

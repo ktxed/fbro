@@ -393,6 +393,17 @@ async fn send_unreachable(
         .await;
 }
 
+pub(crate) fn disk_folder<'a>(entries: &'a [EntrySchema], selection: &[usize]) -> Option<&'a str> {
+    let [index] = selection else { return None };
+    let entry = entries.get(*index)?;
+    (entry.kind == "directory" && entry.name != "..").then_some(entry.name.as_str())
+}
+
+fn rank_usage(entries: &mut [EntrySchema]) -> u64 {
+    entries.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
+    entries.iter().filter_map(|entry| entry.size).fold(0, u64::saturating_add)
+}
+
 pub async fn run_scan(
     panel_id: String,
     mut source_id: String,
@@ -570,6 +581,35 @@ pub async fn run_scan(
         .filter_map(|e| e.size)
         .sum();
 
+    let disk = driver.is_local() && state.lock().await.panels.get(&panel_id)
+        .is_some_and(|p| p.view_mode == crate::state::PanelViewMode::Disk);
+    let atomic = atomic || disk;
+    let total_file_size = if disk {
+        // Bound outstanding work even in directories with thousands of children.
+        // Dropping the scan closes its receivers and cancels their walks.
+        use futures_util::{stream, StreamExt};
+        let missing: Vec<_> = schema_entries.iter().enumerate()
+            .filter(|(_, e)| e.kind == "directory" && e.name != ".." && e.size.is_none())
+            .map(|(index, e)| (index, e.name.clone())).collect();
+        let mut sizes = stream::iter(missing).map(|(index, name)| {
+            let (sender, receiver) = tokio::sync::oneshot::channel();
+            let request = dir_size_queue.enqueue(
+                panel_id.clone(), path.clone(), source_id.clone(), panel_epoch,
+                name.clone(), format!("{panel_path}/{name}"), state.clone(), tx.clone(), Some(sender),
+            );
+            async move {
+                request.await;
+                (index, receiver.await.ok())
+            }
+        }).buffer_unordered(4);
+        while let Some((index, size)) = sizes.next().await {
+            schema_entries[index].size = size;
+        }
+        rank_usage(&mut schema_entries)
+    } else {
+        total_file_size
+    };
+
     let initial_cursor = cursor_index
         .filter(|&i| i < schema_entries.len())
         .or_else(|| {
@@ -594,6 +634,7 @@ pub async fn run_scan(
 
     if total > WINDOWED_THRESHOLD {
         // ── Mode B: windowed ─────────────────────────────────────────────
+        let disk_entries = disk.then(|| schema_entries[..INITIAL_WINDOW_SIZE].to_vec());
         let window_count = INITIAL_WINDOW_SIZE.min(total);
         let max_start = total.saturating_sub(window_count);
 
@@ -698,6 +739,7 @@ pub async fn run_scan(
                     "totalSize": total_file_size,
                     "windowStart": window_start,
                     "windowEntries": window_json,
+                    "diskEntries": disk_entries,
                     "windowVersion": window_version,
                     "cursor": cursor,
                     "selection": selection,
@@ -896,6 +938,21 @@ mod tests {
         assert_eq!(patch["status"], "unreachable");
         assert_eq!(patch["panelEpoch"], 7);
         assert!(patch.get("error").is_none(), "no raw driver error reaches the panel");
+    }
+
+    #[test]
+    fn disk_usage_resolves_one_mark_and_ranks_files_with_folders() {
+        let mut entries = vec![entry("empty"), entry("folder"), entry("large")];
+        entries[1].kind = "directory".into();
+        entries[1].size = Some(7);
+        entries[2].size = Some(20);
+        assert_eq!(disk_folder(&entries, &[1]), Some("folder"));
+        for marks in [vec![], vec![2], vec![1, 2], vec![99]] {
+            assert_eq!(disk_folder(&entries, &marks), None);
+        }
+        assert_eq!(rank_usage(&mut entries), 27);
+        assert_eq!(entries[0].name, "large");
+        assert_eq!(entries[2].size, None);
     }
 
     fn entry(name: &str) -> EntrySchema {

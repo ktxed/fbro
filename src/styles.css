@@ -8371,3 +8371,88 @@ textarea,
 .csp__chips { margin-left: auto; display: flex; gap: 4px; }
 .csp__chip { padding: 0 6px; border-radius: 3px; background: var(--bg-terminal-chip); color: var(--text-terminal-chip); }
 .csp__chip--hover { background: var(--bg-terminal-chip-hover); color: var(--text-terminal-chip-hover); }
+
+.disk-map {
+  flex: 3; /* 75% of the space shared with .panel__list (flex: 1). */
+  min-height: 70px;
+  position: relative;
+  margin: 4px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-panel);
+  color: var(--text);
+}
+
+.disk-tile {
+  appearance: none;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-header);
+  cursor: pointer;
+}
+
+.disk-tile {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--bg-panel);
+  padding: 0;
+  text-align: left;
+  container-type: size;
+}
+
+.disk-tile[data-kind] { background: color-mix(in srgb, var(--text-link) 23%, var(--bg-panel)); }
+.disk-tile[data-kind="directory"] { background: color-mix(in srgb, var(--accent) 35%, var(--bg-panel)); }
+.disk-tile:disabled { cursor: default; }
+.disk-tile:hover { box-shadow: inset 0 0 0 1px var(--text); }
+.disk-tile[aria-current="true"] {
+  background: var(--bg-cursor-focused);
+  color: var(--text-cursor);
+  box-shadow: inset 0 0 0 2px var(--text-cursor);
+}
+
+.disk-tile > * {
+  display: block;
+  margin-inline: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@container (height < 42px) or (width < 74px) { .disk-tile span { display: none; } }
+@container (height < 22px) or (width < 36px) { .disk-tile strong { display: none; } }
+
+.disk-caption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 0.9em;
+  color: var(--text);
+  background: var(--bg-header);
+}
+
+.disk-actions { margin-left: 8px; }
+
+.disk-actions .panel__inline-operation {
+  appearance: none;
+  width: 24px;
+  height: 20px;
+  border-radius: 3px;
+  font: inherit;
+}
+
+.disk-close {
+  appearance: none;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  background: transparent;
+}
+.disk-close:hover { background: var(--bg-hover); border-color: var(--border-focus); }
+.disk-tile[aria-current="true"] { z-index: 1; }

@@ -1371,6 +1371,7 @@ async fn calculate_entry_size(
             full_path,
             std::sync::Arc::clone(ctx.state),
             ctx.tx.clone(),
+            None,
         )
         .await;
 }

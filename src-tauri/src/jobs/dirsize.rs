@@ -141,6 +141,7 @@ fn task_snapshot(panel_id: &str, entry_name: &str, task: &TrackedTask) -> DirSiz
 }
 
 struct DirSizeWorkItem {
+    scan_result: Option<tokio::sync::oneshot::Sender<u64>>,
     task_id: u64,
     panel_id: String,
     panel_path: String,
@@ -331,6 +332,7 @@ impl DirSizeQueue {
         full_path: String,
         state: SharedState,
         tx: mpsc::Sender<ServerMessage>,
+        scan_result: Option<tokio::sync::oneshot::Sender<u64>>,
     ) {
         let (cancel_tx, cancel_rx) = watch::channel(false);
         let task_id = self.next_task_id.fetch_add(1, Ordering::Relaxed);
@@ -374,7 +376,10 @@ impl DirSizeQueue {
         );
 
         // Mark as calculating in panel state immediately.
-        let panel_patch = {
+        // Explorer scans publish the whole sorted level in one patch.
+        let panel_patch = if scan_result.is_some() {
+            None
+        } else {
             let mut s = state.lock().await;
             if let Some(panel) = s.panels.get_mut(&panel_id) {
                 if panel.path != panel_path
@@ -438,6 +443,7 @@ impl DirSizeQueue {
         {
             let mut pending = self.pending.lock().await;
             pending.push_back(DirSizeWorkItem {
+                scan_result,
                 task_id,
                 panel_id: panel_id.clone(),
                 panel_path,
@@ -546,6 +552,7 @@ async fn run_work_item(
     cache: &Arc<Mutex<DirSizeCache>>,
 ) {
     let DirSizeWorkItem {
+        mut scan_result,
         task_id,
         panel_id,
         panel_path,
@@ -566,13 +573,13 @@ async fn run_work_item(
         "[dirsize] slot acquired: worker={worker_id} task={task_id} panel={panel_id} entry={entry_name} wait_ms={queue_wait_ms}"
     );
 
-    if *cancel_rx.borrow() {
+    if *cancel_rx.borrow() || scan_result.as_ref().is_some_and(|sender| sender.is_closed()) {
         eprintln!(
             "[dirsize] cancelled before start: worker={worker_id} task={task_id} panel={panel_id} entry={entry_name} wait_ms={queue_wait_ms}"
         );
         let owned_task = remove_task_if_matches(tasks, &panel_id, &entry_name, task_id).await;
         emit_queue_patch(tasks, &tx).await;
-        if owned_task {
+        if owned_task && scan_result.is_none() {
             patch_remove_calculating(
                 &state,
                 &tx,
@@ -718,6 +725,16 @@ async fn run_work_item(
                     .as_mut()
                     .reset(tokio::time::Instant::now() + STALE_LOG_INTERVAL);
             }
+            _ = async {
+                if let Some(sender) = &mut scan_result {
+                    sender.closed().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {
+                let _ = cancel_tx.send(true);
+                break DirSizeOutcome::Cancelled;
+            }
             _ = &mut timeout => {
                 eprintln!(
                     "[dirsize] timeout firing: worker={worker_id} task={task_id} panel={panel_id} entry={entry_name} timeout_ms={}",
@@ -799,6 +816,16 @@ async fn run_work_item(
     .await;
     let owned_task = remove_task_if_matches(tasks, &panel_id, &entry_name, task_id).await;
     emit_queue_patch(tasks, &tx).await;
+
+    if let Some(sender) = scan_result {
+        if let DirSizeOutcome::Completed(result) = outcome {
+            cache.lock().await.insert(full_path, result.size);
+            if owned_task {
+                let _ = sender.send(result.size);
+            }
+        }
+        return;
+    }
 
     match outcome {
         DirSizeOutcome::Completed(result) => {

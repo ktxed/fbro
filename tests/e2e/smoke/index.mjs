@@ -45,6 +45,7 @@ import { runPanelResizeFlow } from "./cases/panel-resize.mjs";
 import { runColorSchemeFlow } from "./cases/color-scheme.mjs";
 import { runColorSchemeEditorFlow } from "./cases/color-scheme-editor.mjs";
 import { runTabsFlow } from "./cases/tabs.mjs";
+import { runDiskSpaceFlow } from "./cases/disk-space.mjs";
 import { runTabListFlow } from "./cases/tab-list.mjs";
 import { runQuickEditFlow } from "./cases/quick-edit.mjs";
 import { runEditorTabFlow } from "./cases/editor-tab.mjs";
@@ -102,8 +103,14 @@ async function main() {
       return;
     }
 
+    if (process.env.FBRO_E2E_DISK_ONLY === "1") {
+      await runDiskSpaceFlow(browserA, observerA);
+      return;
+    }
+
     if (process.env.FBRO_E2E_TABS_ONLY === "1") {
       await runTabsFlow(browserA, observerA);
+      await runDiskSpaceFlow(browserA, observerA);
       return;
     }
 
@@ -222,6 +229,7 @@ async function main() {
     await runLocalFlow(browserA, observerA);
     await runFileOpErrorsFlow(browserA, observerA);
     await runTabsFlow(browserA, observerA);
+    await runDiskSpaceFlow(browserA, observerA);
     await runTabListFlow(browserA, observerA);
     await runDiffFlow(browserA, observerA);
     await runViewerFlow(browserA, observerA);

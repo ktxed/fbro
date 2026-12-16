@@ -241,6 +241,7 @@ fn new_tab_origin(slot: &PanelSlot, args: &Value) -> Option<NewTabOrigin> {
 }
 
 async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
+    let disk = args.get("source").and_then(Value::as_str) == Some("disk");
     let slot_id = match args.get("slotId").and_then(Value::as_str) {
         Some(s) => s.to_string(),
         None => return,
@@ -273,7 +274,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
             active_driver.map(|item| item.is_local()).unwrap_or(false),
         );
 
-        if origin.duplicate && !clone_active {
+        if (disk || origin.duplicate) && !clone_active {
             return;
         }
 
@@ -340,7 +341,16 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
 
         // Adjust view if the cloned source doesn't support thumbnails.
         let mut new_panel = new_panel;
-        if !supports_thumbs {
+        if disk {
+            new_panel.view_mode = PanelViewMode::Disk;
+            new_panel.show_hidden = true;
+            new_panel.sort.by = "size".into();
+            new_panel.sort.order = "desc".into();
+            if let Some(name) = crate::jobs::scan::disk_folder(&source.entries, &source.selection) {
+                new_panel.path = format!("{}/{}", source.path.trim_end_matches('/'), name);
+                new_panel.git = None;
+            }
+        } else if !supports_thumbs || source.view_mode == PanelViewMode::Disk {
             new_panel.view_mode = PanelViewMode::List;
         }
 

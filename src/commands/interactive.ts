@@ -113,6 +113,7 @@ export const PANEL_SHORTCUT_COMMAND_IDS = [
   "panel.toggle_embedded_terminal",
   "panel.terminal.maximize",
   "panel.terminal.promote",
+  "panel.disk_space",
   "panel.tab.new",
   "panel.tab.close",
   "panel.tab.next",
@@ -530,7 +531,7 @@ export function findMatchingCommand(
   commands: Record<string, InteractiveCommand>,
   commandIds: readonly string[],
   event: KeyboardLikeEvent,
-  mode?: "list" | "grid",
+  mode?: "list" | "grid" | "disk",
 ) {
   return commandIds
     .map((commandId) => commands[commandId])
@@ -1034,6 +1035,17 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       client.sendIntent("EnterBookmarkSource", focused.panelId);
       return true;
     }
+    case "panel.disk_space": {
+      if (!focused) return false;
+      if (focused.panel.tabKind !== "listing" || state.sources[focused.panel.sourceId]?.kind !== "filesystem" || focused.panel.shadowSource) {
+        publishNotification(dispatch, { message: "Open a local folder to explore disk space.", level: "warning" });
+        return true;
+      }
+      client.sendIntent("panel.tab.new", undefined, {
+        slotId: focused.panel.slotId, panelId: focused.panelId, source: "disk",
+      });
+      return true;
+    }
     case "panel.tab.new": {
       if (!focused) return false;
       client.sendIntent("panel.tab.new", undefined, {
@@ -1045,7 +1057,13 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
     case "panel.tab.close": {
       if (!focused) return false;
       const slot = state.slots[focused.panel.slotId];
-      if (!slot || slot.tabPanelIds.length <= 1) return false;
+      if (!slot) return false;
+      if (slot.tabPanelIds.length <= 1) {
+        if (focused.panel.viewMode !== "disk") return false;
+        client.sendIntent("SetPanelViewMode", focused.panelId, { mode: "list" });
+        client.sendIntent("Refresh", focused.panelId);
+        return true;
+      }
       client.sendIntent("panel.tab.close", undefined, { panelId: focused.panelId });
       return true;
     }

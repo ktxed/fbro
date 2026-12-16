@@ -1,3 +1,5 @@
+import { isMac, modKey } from "../utils/platform";
+import { DiskMap, type MapNavigation } from "./DiskMap";
 import { publishNotification } from "../notifications/service";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1737,6 +1739,32 @@ export function Panel({
     return () => window.removeEventListener("mouseup", onMouseUp);
   }, [openContextMenuForEntry]);
 
+  const disk = panel.viewMode === "disk";
+  const mapNavigation = useRef<MapNavigation>(null);
+  const useOverview = isWindowed && panel.diskEntries && panel.cursor < panel.diskEntries.length;
+  const goToKey = isMac ? "⌘↓" : "Ctrl+↓";
+  function deleteUsage(entry: VFSEntry) {
+    if (entry.name === "..") return;
+    const dirPath = panel.path.replace(/[/\\]+$/, "");
+    executeTargetedCommand("file.delete", { state: appState, dispatch, client }, {
+      panelId, dirPath, name: entry.name, kind: entry.kind, size: entry.size,
+      fullPath: entry.sourcePath ?? dirPath + "/" + entry.name, scope: "entry",
+    });
+  }
+
+  function revealUsage(entry: VFSEntry) {
+    if (appState.panels[otherPanelId]?.tabKind !== "listing") {
+      publishNotification(dispatch, { message: "Open a listing in the other panel first.", level: "warning" });
+      return;
+    }
+    if (entry.name.startsWith(".") && !appState.panels[otherPanelId].showHidden) {
+      client.sendIntent("ToggleHidden", otherPanelId, {});
+    }
+    client.sendIntent("NavigateToHistoryEntry", undefined, {
+      panelId: otherPanelId, sourceId: panel.sourceId, path: panel.path, cursorHint: entry.name,
+    });
+  }
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.defaultPrevented) return;
     if (modalActive) {
@@ -1760,6 +1788,27 @@ export function Panel({
       return;
     }
     const unmodified = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    if (disk && e.target === focusDivRef.current) {
+      if (unmodified && e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        e.stopPropagation();
+        mapNavigation.current?.move(e.key);
+        return;
+      }
+      const goTo = modKey(e) && !e.shiftKey && !e.altKey && e.key === "ArrowDown";
+      const remove = unmodified && e.key === "Delete";
+      const open = findMatchingCommand(appState.commands, ["panel.open", "panel.open_entry"], e.nativeEvent, panel.viewMode);
+      if (goTo || remove || open) {
+        e.preventDefault();
+        e.stopPropagation();
+        const entry = panel.entries[panel.cursor - (panel.windowStart ?? 0)];
+        if (!entry || e.repeat) return;
+        if (remove) deleteUsage(entry);
+        else if (goTo || entry.kind !== "directory") revealUsage(entry);
+        else client.sendIntent("OpenEntry", panelId);
+        return;
+      }
+    }
     // Space can operate the displayed video without moving listing focus.
     // Inputs and inline/native controls retain their own Space behavior.
     if (e.target === focusDivRef.current && unmodified && e.key === " "
@@ -2432,7 +2481,7 @@ export function Panel({
     const inlineGitChange = inlineGitPath
       ? panel.git?.changes.find(change => change.path === inlineGitPath)
       : undefined;
-    const contextualTarget = absIndex === panel.cursor ? resolveContextualTarget(panel, absIndex, entry) : null;
+    const contextualTarget = !disk && absIndex === panel.cursor ? resolveContextualTarget(panel, absIndex, entry) : null;
     const singleTarget = contextualTarget?.count === 1;
     // A singleton directory uses Right Arrow for drill-down and does not need
     // a shortcut bar. Directories can still participate in bulk selections.
@@ -2599,7 +2648,20 @@ export function Panel({
           );
         })()}
         <span className="panel__size">{formatSize(entry, calcSet, isGlobalSelectionsRoot)}</span>
-        <span className="panel__mtime">{formatMtime(entry.mtime)}</span>
+        {disk ? <span className="disk-actions panel__git-bubble-buttons" role="group" aria-label={entry.name}>
+          <InlineOperationButtons panelId={panelId} tooltipId={`file-inline-actions-${panelId}`} items={[
+            {
+              id: "disk.go_to", testId: "disk-reveal", label: `Go to in other panel (${goToKey})`,
+              ariaLabel: `Go to ${entry.name} in other panel`, icon: <IconArrowUpRight size={15} aria-hidden />,
+              run: () => { focusDivRef.current?.focus(); revealUsage(entry); },
+            },
+            {
+              id: "file.delete", testId: "disk-delete", label: "Delete", danger: true,
+              ariaLabel: `Delete ${entry.name}`, icon: <IconTrash size={15} aria-hidden />,
+              run: () => { focusDivRef.current?.focus(); deleteUsage(entry); },
+            },
+          ]} />
+        </span> : <span className="panel__mtime">{formatMtime(entry.mtime)}</span>}
       </div>
     );
   }
@@ -2743,7 +2805,24 @@ export function Panel({
 
       <VolumeHeader sources={sources} panel={panel} client={client} onNavigateToSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("NavigateToSource", panelId, { sourceId }); }} onMountSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("MountSource", panelId, { sourceId }); }} />
 
-      <SortHeader sort={panel.sort} panelId={panelId} client={client} />
+      {disk ? <DiskMap
+        goToKey={goToKey}
+        closeKey={formatPrimaryBinding(appState.commands["panel.tab.close"])}
+        onClose={() => executeCommand("panel.tab.close", { state: appState, dispatch, client, panelId, panel })}
+        navigation={mapNavigation}
+        entries={useOverview ? panel.diskEntries! : panel.entries}
+        offset={useOverview ? 0 : panel.windowStart ?? 0}
+        total={totalSize ?? 0}
+        loading={panel.status === "loading"}
+        cursor={panel.cursor}
+        format={formatBytes}
+        select={(index) => {
+          if (index >= itemCount) return;
+          focusDivRef.current?.focus();
+          client.sendIntent("SetCursor", panelId, { index });
+        }}
+        open={(entry) => entry.kind === "directory" ? client.sendIntent("OpenEntry", panelId) : revealUsage(entry)}
+      /> : <SortHeader sort={panel.sort} panelId={panelId} client={client} />}
 
       {panel.tabKind === "listing" && (panel.status === "unreachable" || (emptySource?.kind === "remote" && appState.remoteSourceStatus[panel.sourceId] !== undefined)) && (
         <RemoteUnavailableNotice

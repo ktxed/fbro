@@ -590,3 +590,21 @@ Session files written before tabs were introduced contain a flat `[panels.left]`
 | `persist_panel_tabs = false` | One tab per slot saved; restores identically to today |
 | Single-tab slot | Tab bar hidden; all keyboard/mouse behavior unchanged |
 | Source `sourceId` missing on restore | Tab opens at home path; warning toast shown |
+
+## Disk Space Explorer
+
+A local listing can open a sibling listing with a transient disk view using
+`panel.disk_space`. One marked directory becomes its root. Otherwise it starts
+in the current folder. The origin retains its cursor and selection. Explorer
+tabs use the normal listing lifecycle, including watcher refresh and virtual
+scrolling. They restore as ordinary listings after restart.
+
+The explorer starts with hidden entries visible. A scan uses cached folder
+sizes and submits missing directories to the shared size queue, with up to
+four requests outstanding. Cancelling the scan drops its result receivers.
+Once measured, files and directories share a single descending size order.
+Missing sizes sort last. A single ready update keeps map and list aligned.
+
+The map toolbar’s close button and the Close Tab command close the explorer
+tab. When it is the slot’s last tab, the command switches to list view and
+refreshes the folder instead of requesting removal of the last tab.

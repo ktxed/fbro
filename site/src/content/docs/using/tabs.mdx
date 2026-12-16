@@ -92,3 +92,33 @@ fbro restores your tabs when it starts again:
 
 To restore only the active tab in each panel, turn off **Restore all panel tabs
 across sessions** in **Settings → General** (<Shortcut id="app.settings" />).
+
+## Disk Space Explorer
+
+In a local folder, open the [command palette](../command-palette/) with
+<Shortcut id="app.command_palette" /> and run **Disk Space Explorer**.
+To start inside a particular folder, mark just that folder with
+<Shortcut id="panel.selection.toggle_or_size" /> first. Your original tab
+stays open.
+
+The new tab measures folders and lists files and folders together, largest
+first. Hidden items are included. Larger rectangles account for more bytes.
+The map stays in place until the highlighted rectangle is too small to
+show its name. It then zooms in around that item.
+Move to a larger item to zoom back out. For very large folders the overview
+groups smaller items under **Other**. Move down the list to see them in detail.
+
+Use the four arrows to move between neighboring rectangles. Press
+<Shortcut id="panel.open" /> to enter a folder or <Shortcut id="panel.navigate_up" />
+to go up. You can also double-click a rectangle. Click a row to highlight
+its rectangle, then continue moving through the map with the arrow keys.
+
+Choose **Go to** (<kbd>⌘</kbd> + <kbd>↓</kbd> on macOS,
+<kbd>Ctrl</kbd> + <kbd>↓</kbd> elsewhere) to highlight that item in the other
+panel while keeping your place here. To remove one item, choose **Delete**
+on its row or press <kbd>Delete</kbd> on the highlighted item. Review the
+confirmation before continuing. Other marked items are excluded.
+
+Click **×** beside the map controls or press <Shortcut id="panel.tab.close" />
+to close the explorer. If it is the panel’s only tab, the current folder
+stays open as a regular listing.
