@@ -597,3 +597,18 @@ A stale editor never silently advances its revision or applies an old index to
 a new array. It shows the current bindings and requires explicit review; edits
 follow the original binding identity after reordering. If that original changed
 or was removed, the user cancels and reopens the current binding instead.
+
+## Disk Space Explorer
+
+The four arrows move between neighboring rectangles in the original layout.
+Clicking a row or tile moves the shared backend cursor. Arrow navigation
+stays spatial after either click. The viewport zooms only when the name
+would disappear at the current panel size. Hiding size details alone leaves
+the map in place.
+
+Enter opens a directory or reveals a file in the
+opposite listing. Backspace goes up. Cmd+Down on macOS or Ctrl+Down elsewhere reveals either
+kind in the opposite listing while keeping the explorer focused. This local
+shortcut takes precedence over the listing's jump to the last row. Delete
+opens the standard confirmation for the cursor item only. The panel
+handles these keys below transient overlays and modal layers.

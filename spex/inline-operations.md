@@ -103,3 +103,9 @@ values with plural menu labels for a selection.
 The inline bar is a shortcut surface, not a replacement for the command
 palette or context menu. Operations that cannot fit these targeting and
 interaction rules should remain in those broader surfaces.
+
+## Disk Space Explorer
+
+Each row uses the shared operation buttons for Go to and Delete. Both act on
+that specific row regardless of marks. Go to navigates the opposite listing
+with a cursor hint. Delete uses the standard file operation confirmation.

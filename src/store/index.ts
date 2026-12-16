@@ -894,6 +894,9 @@ function applyPatch(state: AppState, msg: StatePatchMessage): AppState {
     if (msg.patch.totalCount !== undefined) {
       updated = { ...updated, totalCount: msg.patch.totalCount === null ? undefined : msg.patch.totalCount as number };
     }
+    if (msg.patch.diskEntries !== undefined) {
+      updated = { ...updated, diskEntries: (msg.patch.diskEntries ?? undefined) as PanelState["diskEntries"] };
+    }
     if (msg.patch.totalSize !== undefined) {
       updated = { ...updated, totalSize: msg.patch.totalSize === null ? undefined : msg.patch.totalSize as number };
     }

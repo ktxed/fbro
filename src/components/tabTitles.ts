@@ -32,6 +32,7 @@ export function tabTitle(
   sources: Record<string, Source>,
 ): string {
   if (!panel) return "…";
+  if (panel.viewMode === "disk") return "Usage · " + basename(panel.path);
   if (panel.tabTitle) return panel.tabTitle;
   if (panel.editor) return panel.editor.fileName;
   if (panel.tabKind === "terminal") {

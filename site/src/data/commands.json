@@ -1140,6 +1140,12 @@
         "title": "Promote Terminal to Tab"
       },
       {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.disk_space",
+        "title": "Disk Space Explorer"
+      },
+      {
         "bindings": [
           {
             "modes": [],
@@ -2430,6 +2436,12 @@
         "title": "Promote Terminal to Tab"
       },
       {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.disk_space",
+        "title": "Disk Space Explorer"
+      },
+      {
         "bindings": [
           {
             "modes": [],
@@ -3717,6 +3729,12 @@
         "category": "Panel",
         "id": "panel.terminal.promote",
         "title": "Promote Terminal to Tab"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.disk_space",
+        "title": "Disk Space Explorer"
       },
       {
         "bindings": [

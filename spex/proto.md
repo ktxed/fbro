@@ -1274,3 +1274,12 @@ complete candidate before activation, increments the revision, broadcasts
 `StatePatch {domain:"commands",version:revision,patch:{commands,commandRevision}}`
 with the full effective registry, and replies Ok. Clients reject patches whose
 version is not newer. Dispatch and all labels consume this same registry.
+
+## Disk Space Explorer
+
+`panel.tab.new` accepts `source: "disk"` for a local filesystem listing.
+The backend resolves the single marked directory or current path and creates
+a listing with `viewMode: "disk"`. Its ready patch includes directory sizes
+in `totalSize`. For windowed levels, `diskEntries` carries the first 200 ranked
+entries independently of the scroll window. Full listings and snapshots use
+`entries` directly. The map groups leftover bytes into Other.

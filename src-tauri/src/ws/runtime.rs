@@ -680,8 +680,10 @@ async fn navigate_to_if_current(
         let supports_thumbs = driver.supports_thumbnails();
         // Auto-fall-back: if grid is active but new source doesn't support
         // thumbnails, drop back to list mode.
-        if !supports_thumbs {
-            if let Some(panel) = state_guard.panels.get_mut(panel_id) {
+        if let Some(panel) = state_guard.panels.get_mut(panel_id) {
+            if (panel.view_mode == crate::state::PanelViewMode::Disk && !driver.is_local())
+                || (panel.view_mode == crate::state::PanelViewMode::Grid && !supports_thumbs)
+            {
                 panel.view_mode = crate::state::PanelViewMode::List;
             }
         }
@@ -869,8 +871,10 @@ pub(crate) async fn rescan_panel(
             .apply_location_settings(panel_id, driver.is_local())
             .unwrap_or(current_sort);
         let supports_thumbs = driver.supports_thumbnails();
-        if !supports_thumbs {
-            if let Some(panel) = state_guard.panels.get_mut(panel_id) {
+        if let Some(panel) = state_guard.panels.get_mut(panel_id) {
+            if (panel.view_mode == crate::state::PanelViewMode::Disk && !driver.is_local())
+                || (panel.view_mode == crate::state::PanelViewMode::Grid && !supports_thumbs)
+            {
                 panel.view_mode = crate::state::PanelViewMode::List;
             }
         }

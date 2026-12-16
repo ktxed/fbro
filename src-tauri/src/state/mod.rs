@@ -372,6 +372,7 @@ pub struct ShadowSource {
 pub enum PanelViewMode {
     List,
     Grid,
+    Disk,
 }
 
 impl PanelViewMode {
@@ -379,6 +380,7 @@ impl PanelViewMode {
         match self {
             PanelViewMode::List => "list",
             PanelViewMode::Grid => "grid",
+            PanelViewMode::Disk => "disk",
         }
     }
 
@@ -774,7 +776,7 @@ impl AppState {
     /// sources keep their existing per-panel behavior.
     pub fn apply_location_settings(&mut self, panel_id: &str, is_local: bool) -> Option<SortSpec> {
         let panel = self.panels.get(panel_id)?;
-        if !self.settings.general.remember_sort_per_location {
+        if panel.view_mode == PanelViewMode::Disk || !self.settings.general.remember_sort_per_location {
             return Some(panel.sort.clone());
         }
         let Some(key) = location_settings::key_for(&panel.source_id, &panel.path, is_local) else {
