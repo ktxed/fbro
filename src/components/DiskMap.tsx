@@ -1,3 +1,4 @@
+import { useDiskCanvas } from "./useDiskCanvas";
 import { IconX } from "@tabler/icons-react";
 import { hierarchy, treemap, type HierarchyRectangularNode } from "d3-hierarchy";
 import { useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
@@ -50,14 +51,6 @@ function neighbor(tiles: Rect[], from: Rect, key: string) {
   return index;
 }
 
-// Keep enough context to see adjacent tiles. Clip in world coordinates before
-// converting to CSS so even a one-byte file beside a huge folder stays usable.
-function viewport(start: number, end: number, extent: number) {
-  const span = Math.min(extent, Math.max((end - start) * 4, Number.EPSILON * extent));
-  const origin = Math.max(0, Math.min(extent - span, (start + end - span) / 2));
-  return (value: number) => Math.max(0, Math.min(100, (value - origin) / span * 100));
-}
-
 export function DiskMap({ navigation, goToKey, entries, offset, total, loading, cursor, format, select, open, onClose, closeKey }: {
   onClose: () => void;
   closeKey?: string;
@@ -92,31 +85,24 @@ export function DiskMap({ navigation, goToKey, entries, offset, total, loading, 
     observer.observe(map.current!);
     return () => observer.disconnect();
   }, []);
-  // Measure the unzoomed tile so zooming cannot toggle itself off. The name
-  // disappears below 36 × 22 CSS pixels inside the two 1px borders.
-  const zoom = current && size.width > 0 && size.height > 0 && (
-    (current.x1 - current.x0) * size.width / 1000 < 38 ||
-    (current.y1 - current.y0) * size.height / 400 < 24
-  );
-  const x = zoom ? viewport(current.x0, current.x1, 1000) : (n: number) => n / 10;
-  const y = zoom ? viewport(current.y0, current.y1, 400) : (n: number) => n / 4;
+  const { canvas, zoom } = useDiskCanvas(tiles, current, size, loading);
   return <>
     <div ref={map} className="disk-map" data-testid="disk-map" role="group" aria-label="Disk usage by size" data-zoomed={!!zoom}>
-      {loading ? "Measuring folders…" : !tiles.length ? "No measured bytes" : tiles.map(({ data, x0, x1, y0, y1 }) => {
-        const left = x(x0), top = y(y0), width = x(x1) - left, height = y(y1) - top;
-        if (width <= 0 || height <= 0) return null;
-        const { index, name, size } = data;
-        const entry = entries[index - offset];
-        const label = name + (entry?.kind === "directory" ? "/" : "");
-        const detail = format(size) + " · " + (size / total * 100).toFixed(1) + "%";
-        return <button key={index} type="button" tabIndex={-1} disabled={!entry}
-          className="disk-tile" data-kind={entry?.kind} data-testid="disk-tile"
-          aria-current={cursor === index} title={label + " · " + detail}
-          style={{ left: left + "%", top: top + "%", width: width + "%", height: height + "%" }}
-          onMouseDown={e => e.preventDefault()} onClick={() => select(index)} onDoubleClick={() => open(entry)}>
-          <strong>{label}</strong><span>{detail}</span>
-        </button>;
-      })}
+      {loading ? "Measuring folders…" : !tiles.length ? "No measured bytes" : <>
+        <canvas ref={canvas} aria-hidden="true" />
+        {tiles.map(({ data }) => {
+          const { index, name, size } = data;
+          const entry = entries[index - offset];
+          const label = name + (entry?.kind === "directory" ? "/" : "");
+          const detail = format(size) + " · " + (size / total * 100).toFixed(1) + "%";
+          return <button key={index} type="button" tabIndex={-1} disabled={!entry}
+            className="disk-tile" data-kind={entry?.kind} data-testid="disk-tile"
+            aria-current={cursor === index} title={label + " · " + detail}
+            onMouseDown={e => e.preventDefault()} onClick={() => select(index)} onDoubleClick={() => open(entry)}>
+            <strong>{label}</strong><span>{detail}</span>
+          </button>;
+        })}
+      </>}
     </div>
     <div className="disk-caption">
       <span>{zoom || offset > 0 ? "Zoomed · " : ""}↔ ↕ Move · Enter Open · Backspace Up · {goToKey} Go to</span>

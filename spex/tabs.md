@@ -605,6 +605,11 @@ four requests outstanding. Cancelling the scan drops its result receivers.
 Once measured, files and directories share a single descending size order.
 Missing sizes sort last. A single ready update keeps map and list aligned.
 
+Canvas 2D paints the treemap surfaces using the active scheme. Native buttons
+carry labels and pointer targets. Both use the same projected rectangles
+during zoom. New input redirects the transition from its current frame.
+Reduced motion skips zoom animation and fades.
+
 The map toolbar’s close button and the Close Tab command close the explorer
 tab. When it is the slot’s last tab, the command switches to list view and
 refreshes the folder instead of requesting removal of the last tab.

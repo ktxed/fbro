@@ -1,6 +1,7 @@
 import fs from "node:fs";
+import path from "node:path";
 import { goToPanelPath, pressPanelKey, pressWindowKey } from "../browser.mjs";
-import { backendPath, hostPath } from "../config.mjs";
+import { artifactsDir, backendPath, hostPath } from "../config.mjs";
 import { waitFor } from "../wait.mjs";
 
 export async function runDiskSpaceFlow(browser, observer) {
@@ -29,6 +30,23 @@ export async function runDiskSpaceFlow(browser, observer) {
   }
   const id = await open();
   await cursor(id, "large.bin");
+  const scheme = observer.state.settings.general.colorScheme;
+  try {
+    for (const theme of ["fbro-dark", "daylight"]) {
+      observer.sendIntent("SetGeneralOption", undefined, { key: "colorScheme", value: theme });
+      await waitFor(() => browser.execute(theme => {
+        const canvas = document.querySelector(".disk-map canvas");
+        if (!canvas || document.querySelector(".app")?.dataset.colorScheme !== theme) return false;
+        const ctx = canvas.getContext("2d");
+        const pixel = x => ctx.getImageData(canvas.width * x, canvas.height / 2, 1, 1).data;
+        const file = pixel(0.2), folder = pixel(0.7);
+        return file[3] > 0 && folder[3] > 0 && file.toString() !== folder.toString();
+      }, theme), { label: `distinct painted file and folder tiles in ${theme}` });
+      await browser.saveScreenshot(path.join(artifactsDir, "screenshots", `disk-map-${theme}.png`));
+    }
+  } finally {
+    observer.sendIntent("SetGeneralOption", undefined, { key: "colorScheme", value: scheme });
+  }
   await pressPanelKey(browser, id, "ArrowDown", { ctrl: true });
   await cursor("right", "large.bin");
   // This tile occupies only 12% of the map but its name still fits.
@@ -39,6 +57,13 @@ export async function runDiskSpaceFlow(browser, observer) {
   await browser.$('.disk-map[data-zoomed="false"] .disk-tile[aria-current="true"] strong').waitForDisplayed();
   await pressPanelKey(browser, id, "End");
   await browser.$('.disk-map[data-zoomed="true"] .disk-tile[aria-current="true"] strong').waitForDisplayed();
+  await waitFor(() => browser.execute(() => {
+    const tile = document.querySelector('.disk-tile[aria-current="true"]');
+    if (!tile || tile.offsetWidth < tile.parentElement.clientWidth * 0.24) return false;
+    const { x, y, width, height } = tile.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2)?.closest("button") === tile;
+  }), { label: "zoomed caption and pointer target agree" });
+  await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "disk-map-zoom.png"));
   await pressPanelKey(browser, id, "Home");
   await cursor(id, "large.bin");
   await pressPanelKey(browser, id, "ArrowRight");

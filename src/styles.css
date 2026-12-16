@@ -8385,15 +8385,20 @@ textarea,
   color: var(--text);
 }
 
+.disk-map canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .disk-tile {
   appearance: none;
   font: inherit;
   color: var(--text);
   background: var(--bg-header);
   cursor: pointer;
-}
-
-.disk-tile {
   position: absolute;
   box-sizing: border-box;
   overflow: hidden;
@@ -8413,6 +8418,17 @@ textarea,
   box-shadow: inset 0 0 0 2px var(--text-cursor);
 }
 
+.disk-map canvas[data-painted="true"] ~ .disk-tile {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.disk-map canvas[data-painted="true"] ~ .disk-tile:enabled:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
 .disk-tile > * {
   display: block;
   margin-inline: 8px;
@@ -8423,6 +8439,18 @@ textarea,
 
 @container (height < 42px) or (width < 74px) { .disk-tile span { display: none; } }
 @container (height < 22px) or (width < 36px) { .disk-tile strong { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .disk-map canvas { animation: disk-appear 180ms ease-out; }
+  .disk-tile > * { animation: disk-appear 160ms ease-out; }
+  .disk-tile span { animation-delay: 35ms; animation-fill-mode: backwards; }
+  .disk-tile { transition: background-color 120ms, box-shadow 120ms; }
+}
+
+@keyframes disk-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 .disk-caption {
   display: flex;
