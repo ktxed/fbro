@@ -169,6 +169,8 @@ html, body, #root {
   overflow: hidden;
 }
 
+html[data-viewer-window] body { background: transparent; }
+
 body {
   background: var(--bg);
   color: var(--text);

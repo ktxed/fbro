@@ -493,6 +493,18 @@ async fn resolve_panel_viewer_file(args: &Value, ctx: &IntentContext<'_>) {
         .await;
 }
 
+// Reuse the snapshot projection without sending the entire catalog to a new window.
+fn viewer_theme(entry: Option<crate::themes::ThemeEntry>, bg: tauri::webview::Color) -> Value {
+    let catalog = crate::themes::ThemeCatalog {
+        items: entry.into_iter().collect(),
+        errors: Vec::new(),
+    };
+    serde_json::json!({
+        "background": format!("rgb({}, {}, {})", bg.0, bg.1, bg.2),
+        "catalog": catalog.to_wire(std::path::Path::new("")),
+    })
+}
+
 async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
     let parsed = ViewFileArgs::from_args(args);
     let file = match resolve_viewer_file(&parsed, ctx).await {
@@ -518,7 +530,7 @@ async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
         ..
     } = file;
 
-    let (is_local, driver, file_server_port, image_cap_bytes, color_scheme, viewer_bg) = {
+    let (is_local, driver, file_server_port, image_cap_bytes, color_scheme, viewer_bg, font_size, theme) = {
         let state_guard = ctx.state.lock().await;
         let driver = state_guard.drivers.get(&effective_source_id).cloned();
         let color_scheme = state_guard.active_color_scheme();
@@ -531,8 +543,10 @@ async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
             driver,
             state_guard.file_server_port,
             effective_image_cap_bytes(&state_guard.settings.general),
-            color_scheme,
+            color_scheme.clone(),
             viewer_bg,
+            state_guard.font_size,
+            state_guard.color_schemes.get(&color_scheme).cloned(),
         )
     };
     let label = format!("viewer-{}", uuid::Uuid::new_v4());
@@ -554,7 +568,7 @@ async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
         query_string.push_str(&format!("&fsport={file_server_port}"));
         query_string.push_str(&format!("&fstoken={}", crate::fileserver::media_token()));
     }
-    query_string.push_str(&format!("&imgcap={image_cap_bytes}"));
+    query_string.push_str(&format!("&imgcap={image_cap_bytes}&fontSize={font_size}"));
     query_string.push_str(&format!("&colorScheme={}", url_encode(&color_scheme)));
     if let Some(find_query) = initial_find_query {
         query_string.push_str(&format!("&find={}", url_encode(&find_query)));
@@ -577,6 +591,7 @@ async fn view_file(args: &Value, ctx: &mut IntentContext<'_>) {
         .inner_size(900.0, 700.0)
         .resizable(true)
         .devtools(true)
+        .initialization_script(format!("window.__FBRO_VIEWER_THEME__ = {};", viewer_theme(theme, viewer_bg)))
         .background_color(viewer_bg)
         .build();
     });
@@ -1622,6 +1637,21 @@ mod tests {
     use crate::vfs::local::LocalFsDriver;
     use std::fs;
     use std::io::Cursor;
+
+    #[test]
+    fn viewer_theme_contains_only_the_active_scheme_and_native_background() {
+        let bg = tauri::webview::Color(244, 246, 248, 255);
+        let builtin = super::viewer_theme(None, bg);
+        assert_eq!(builtin["background"], "rgb(244, 246, 248)");
+        assert_eq!(builtin["catalog"]["items"], serde_json::json!([]));
+
+        let entry = crate::themes::bundled_entries().pop().unwrap();
+        let theme = super::viewer_theme(Some(entry.clone()), bg);
+        let items = theme["catalog"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["id"], entry.id());
+        assert_eq!(items[0]["colors"], serde_json::json!(entry.theme.colors));
+    }
 
     struct ViewerTestDir(std::path::PathBuf);
     impl ViewerTestDir {

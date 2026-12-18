@@ -108,6 +108,8 @@ export interface FileViewerProps {
   panelId: string;
   isLocal: boolean;
   nativeFileSize: number | null;
+  initialColorSchemeCatalog?: ColorSchemeCatalog;
+  initialFontSize?: number;
   initialColorScheme?: string | null;
   initialFindQuery?: string | null;
   fsPort: number;
@@ -333,7 +335,7 @@ function highlightLine(
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialColorScheme, initialFindQuery, fsPort, fsToken, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
+export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialFontSize = DEFAULT_FONT_SIZE, initialColorScheme, initialColorSchemeCatalog, initialFindQuery, fsPort, fsToken, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
   const quick = presentation === "quick";
   const mermaidId = useId().replace(/:/g, "");
   const effectiveImageLimit = imageLimit;
@@ -365,7 +367,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   const [navError, setNavError]   = useState<string | null>(null);
   const [pendingNavigation, setPendingNavigation] = useState(0);
   const [colorSchemeId, setColorSchemeId] = useState<ColorSchemeId>(() => initialColorScheme ?? DEFAULT_COLOR_SCHEME_ID);
-  const [colorSchemeCatalog, setColorSchemeCatalog] = useState<ColorSchemeCatalog | undefined>();
+  const [colorSchemeCatalog, setColorSchemeCatalog] = useState<ColorSchemeCatalog | undefined>(initialColorSchemeCatalog);
 
   // Buffer
   const [buffer, setBuffer]             = useState<Uint8Array | null>(null);
@@ -388,7 +390,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   const [bufSeq, setBufSeq]   = useState(0);
 
   const clientRef          = useRef<WsClient | null>(null);
-  const currentFontSizeRef = useRef(DEFAULT_FONT_SIZE);
+  const currentFontSizeRef = useRef(initialFontSize);
   const bodyRef       = useRef<HTMLDivElement>(null);
   const contentRef    = useRef<HTMLElement>(null);
   // After a large-mode buffer load, what to do with topLine

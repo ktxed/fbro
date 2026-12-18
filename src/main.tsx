@@ -3,8 +3,16 @@ import ReactDOM from "react-dom/client";
 import { App } from "./App";
 import { DiffViewerApp } from "./components/DiffViewerApp";
 import { ViewerApp } from "./components/ViewerApp";
+import { applyZoom, DEFAULT_FONT_SIZE } from "./utils/zoom";
+import type { ColorSchemeCatalog } from "./theme/colorSchemes";
 import "./styles.css";
 import throbberUrl from "./assets/win98-flag-throbber-64nn.gif";
+
+declare global {
+  interface Window {
+    __FBRO_VIEWER_THEME__?: { background: string; catalog: ColorSchemeCatalog };
+  }
+}
 
 const params = new URLSearchParams(window.location.search);
 
@@ -21,6 +29,10 @@ if (params.get("diff") === "1") {
     </React.StrictMode>,
   );
 } else if (params.get("viewer") === "1") {
+  // Local text can arrive over HTTP before the viewer's WebSocket snapshot.
+  const size = Number(params.get("fontSize"));
+  const initialFontSize = Number.isInteger(size) && size >= 8 && size <= 24 ? size : DEFAULT_FONT_SIZE;
+  applyZoom(initialFontSize);
   const sizeParam = params.get("size");
   root.render(
     <React.StrictMode>
@@ -31,6 +43,8 @@ if (params.get("diff") === "1") {
         windowLabel={params.get("label") ?? ""}
         panelId={params.get("panel") ?? ""}
         isLocal={params.get("local") === "1"}
+        initialColorSchemeCatalog={window.__FBRO_VIEWER_THEME__?.catalog}
+        initialFontSize={initialFontSize}
         nativeFileSize={sizeParam !== null ? Number(sizeParam) : null}
         initialColorScheme={params.get("colorScheme")}
         initialFindQuery={params.get("find")}
