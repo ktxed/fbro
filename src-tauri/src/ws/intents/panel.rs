@@ -196,15 +196,18 @@ async fn refresh(scope: &Value, ctx: &mut IntentContext<'_>) {
             }
         }
     }
-    let (cursor_hint, selection_names) = {
+    let (cursor_hint, selection_names, explorer_root) = {
         let state_guard = ctx.state.lock().await;
         let names = selected_names_for(&state_guard, &panel_id);
-        let hint = state_guard
-            .panels
-            .get(&panel_id)
-            .and_then(|panel| panel.entries.get(panel.cursor).map(|e| e.name.clone()));
-        (hint, names)
+        let panel = state_guard.panels.get(&panel_id);
+        let hint = panel.and_then(|p| p.entries.get(p.cursor).map(|e| e.name.clone()));
+        let root = panel.filter(|p| p.view_mode == crate::state::PanelViewMode::Disk)
+            .map(|p| p.path.clone());
+        (hint, names, root)
     };
+    if let Some(root) = explorer_root {
+        ctx.dir_size_queue.refresh_tree(std::path::Path::new(&root)).await;
+    }
     rescan_panel(
         &panel_id,
         ctx.state,

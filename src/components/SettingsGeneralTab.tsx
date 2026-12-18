@@ -16,6 +16,36 @@ interface SettingsGeneralTabProps {
   client: WsClient;
 }
 
+function FolderSizeCacheInput({ label, setting, value, max, client }: {
+  label: string;
+  setting: "panelSizeCacheSeconds" | "diskExplorerCacheMinutes";
+  value: number;
+  max: number;
+  client: WsClient;
+}) {
+  const [draft, setDraft] = useState<string>();
+  return (
+    <label className="settings-tab__option">
+      <span>{label}</span>
+      <input
+        type="number" min={0} max={max} step={1}
+        data-testid={setting} aria-describedby="folder-size-cache-hint"
+        value={draft ?? value}
+        onChange={({ currentTarget: input }) => {
+          // Keep partial edits intact while earlier settings patches arrive.
+          if (input === document.activeElement) setDraft(input.value);
+          if (input.value !== "" && input.validity.valid) {
+            client.sendIntent("SetGeneralOption", undefined, { key: setting, value: input.valueAsNumber });
+          }
+        }}
+        onBlur={() => setDraft(undefined)}
+        onWheel={stepNumberInputOnWheel}
+        style={{ width: 90 }}
+      />
+    </label>
+  );
+}
+
 interface ShellCommandStatus {
   command: string;
   path: string | null;
@@ -318,6 +348,13 @@ export function SettingsGeneralTab({ general, client }: SettingsGeneralTabProps)
             Reset panel widths
           </button>
         </div>
+        <FolderSizeCacheInput label="Panel folder size cache (seconds)"
+          setting="panelSizeCacheSeconds" value={general.panelSizeCacheSeconds} max={86400} client={client} />
+        <FolderSizeCacheInput label="Disk Space Explorer cache (minutes)"
+          setting="diskExplorerCacheMinutes" value={general.diskExplorerCacheMinutes} max={1440} client={client} />
+        <p id="folder-size-cache-hint" className="settings-tab__hint">
+          Reuse measured folder sizes for up to one day. Set either duration to 0 to disable reuse in that view.
+        </p>
       </div>
       <div className="settings-tab__section">
         <h3 className="settings-tab__section-title">Files</h3>

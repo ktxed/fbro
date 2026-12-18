@@ -148,6 +148,8 @@ pub(crate) fn build_state_snapshot(
                     show_hidden_default: state.settings.general.show_hidden_default,
                     show_button_bar: state.settings.general.show_button_bar,
                     panel_min_width_percent: state.settings.general.panel_min_width_percent,
+                    panel_size_cache_seconds: state.settings.general.panel_size_cache_seconds,
+                    disk_explorer_cache_minutes: state.settings.general.disk_explorer_cache_minutes,
                     os_notifications_enabled: state.settings.general.os_notifications_enabled,
                     remote_retire_idle_seconds: state.settings.general.remote_retire_idle_seconds,
                     remote_retire_busy_seconds: state.settings.general.remote_retire_busy_seconds,

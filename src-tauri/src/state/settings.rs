@@ -71,6 +71,10 @@ pub struct GeneralSettings {
     /// dragged down to. Always a multiple of [`PANEL_SPLIT_STEP`].
     #[serde(default = "default_panel_min_width_percent")]
     pub panel_min_width_percent: u8,
+    #[serde(default = "default_panel_size_cache_seconds")]
+    pub panel_size_cache_seconds: u64,
+    #[serde(default = "default_disk_explorer_cache_minutes")]
+    pub disk_explorer_cache_minutes: u64,
     /// When true, each panel's grid/list mode is persisted across sessions.
     /// When false (default), every session starts with both panels in list.
     #[serde(default)]
@@ -326,6 +330,17 @@ pub const DEFAULT_PANEL_MIN_WIDTH_PERCENT: u8 = 25;
 const MIN_PANEL_MIN_WIDTH_PERCENT: u8 = 10;
 const MAX_PANEL_MIN_WIDTH_PERCENT: u8 = 45;
 
+pub const MAX_PANEL_SIZE_CACHE_SECONDS: u64 = 86_400;
+pub const MAX_DISK_EXPLORER_CACHE_MINUTES: u64 = 1_440;
+
+fn default_panel_size_cache_seconds() -> u64 {
+    60
+}
+
+fn default_disk_explorer_cache_minutes() -> u64 {
+    5
+}
+
 fn default_panel_min_width_percent() -> u8 {
     DEFAULT_PANEL_MIN_WIDTH_PERCENT
 }
@@ -469,6 +484,9 @@ fn normalize_fedup_ignore_patterns(value: &str) -> String {
 }
 
 fn migrate_settings(settings: &mut Settings) {
+    let general = &mut settings.general;
+    general.panel_size_cache_seconds = general.panel_size_cache_seconds.min(MAX_PANEL_SIZE_CACHE_SECONDS);
+    general.disk_explorer_cache_minutes = general.disk_explorer_cache_minutes.min(MAX_DISK_EXPLORER_CACHE_MINUTES);
     if normalize_fedup_ignore_patterns(&settings.general.fedup_default_ignore_patterns)
         == legacy_fedup_ignore_patterns()
     {
@@ -494,6 +512,8 @@ impl Default for GeneralSettings {
             enable_heic2any: false,
             max_image_size_mb: 512,
             panel_min_width_percent: DEFAULT_PANEL_MIN_WIDTH_PERCENT,
+            panel_size_cache_seconds: default_panel_size_cache_seconds(),
+            disk_explorer_cache_minutes: default_disk_explorer_cache_minutes(),
             save_panel_view_mode: false,
             remember_sort_per_location: false,
             enable_video_thumbnails: true,
@@ -553,6 +573,23 @@ pub(crate) fn save_to_path(settings: &Settings, path: &std::path::Path) -> std::
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn folder_size_cache_defaults_and_independent_settings_survive_reload() {
+        let mut encoded = serde_json::to_value(Settings::default()).unwrap();
+        let general = encoded["general"].as_object_mut().unwrap();
+        general.remove("panel_size_cache_seconds");
+        general.remove("disk_explorer_cache_minutes");
+        let mut settings: Settings = serde_json::from_value(encoded).unwrap();
+        assert_eq!(settings.general.panel_size_cache_seconds, 60);
+        assert_eq!(settings.general.disk_explorer_cache_minutes, 5);
+        settings.general.panel_size_cache_seconds = 0;
+        settings.general.disk_explorer_cache_minutes = 12;
+        let mut loaded: Settings = serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
+        migrate_settings(&mut loaded);
+        assert_eq!(loaded.general.panel_size_cache_seconds, 0);
+        assert_eq!(loaded.general.disk_explorer_cache_minutes, 12);
+    }
+
     #[test]
     fn remote_retire_threshold_is_zero_or_clamped_and_maps_to_a_duration() {
         assert_eq!(clamp_remote_retire_after_seconds(0), 0, "0 means never");

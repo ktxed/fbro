@@ -1283,3 +1283,8 @@ a listing with `viewMode: "disk"`. Its ready patch includes directory sizes
 in `totalSize`. For windowed levels, `diskEntries` carries the first 200 ranked
 entries independently of the scroll window. Full listings and snapshots use
 `entries` directly. The map groups leftover bytes into Other.
+
+Settings snapshots and patches carry `general.panelSizeCacheSeconds` (0–86400)
+and `general.diskExplorerCacheMinutes` (0–1440). Both accept non-negative
+integers via `SetGeneralOption`. Zero disables reuse in the corresponding view.
+These preferences are excluded from the command journal.

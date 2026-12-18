@@ -542,13 +542,19 @@ pub async fn run_scan(
 
     let total = schema_entries.len();
 
+    let (disk, limits) = {
+        let guard = state.lock().await;
+        let disk = driver.is_local() && guard.panels.get(&panel_id)
+            .is_some_and(|p| p.view_mode == crate::state::PanelViewMode::Disk);
+        (disk, super::dirsize::CacheLimits::from_settings(&guard.settings.general))
+    };
     // Apply cached directory sizes so returning to a folder restores previously
     // computed sizes without requiring another Shift+Space.
     let panel_path = path.trim_end_matches('/');
     for entry in &mut schema_entries {
         if entry.kind == "directory" {
             let full = format!("{}/{}", panel_path, entry.name);
-            if let Some(sz) = dir_size_queue.get_cached_size(&full).await {
+            if let Some(sz) = dir_size_queue.get_cached_size(&full, disk, limits).await {
                 entry.size = Some(sz);
             }
         }
@@ -581,8 +587,6 @@ pub async fn run_scan(
         .filter_map(|e| e.size)
         .sum();
 
-    let disk = driver.is_local() && state.lock().await.panels.get(&panel_id)
-        .is_some_and(|p| p.view_mode == crate::state::PanelViewMode::Disk);
     let atomic = atomic || disk;
     let total_file_size = if disk {
         // Bound outstanding work even in directories with thousands of children.

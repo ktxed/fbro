@@ -605,6 +605,14 @@ four requests outstanding. Cancelling the scan drops its result receivers.
 Once measured, files and directories share a single descending size order.
 Missing sizes sort last. A single ready update keeps map and list aligned.
 
+Each scan reads the two folder size limits from General → Panels. Regular
+scans default to 60 seconds. Explorer scans reuse sizes they computed or
+adopted while fresh for up to 5 minutes by default. The explorer always
+honors its own limit, even if shorter. Zero disables reuse in that view.
+Cache hits never reset the clock. The Refresh command in an explorer clears
+the current subtree and its ancestor totals before rescanning. Watched
+directory changes and file operations invalidate affected ancestor totals.
+
 Canvas 2D paints the treemap surfaces using the active scheme. Native buttons
 carry labels and pointer targets. Both use the same projected rectangles
 during zoom. New input redirects the transition from its current frame.

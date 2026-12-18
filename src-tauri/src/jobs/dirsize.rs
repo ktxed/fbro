@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,7 +10,6 @@ use crate::state::SharedState;
 use crate::ws::protocol::{now, ServerMessage};
 
 const MAX_CONCURRENT: usize = 4;
-const CACHE_TTL: Duration = Duration::from_secs(60);
 /// Maximum wall-clock time allowed for a single directory-size walk.
 /// If a walk reaches this limit, the dispatcher asks it to cancel and keeps
 /// the worker slot occupied until the blocking scan actually returns. That
@@ -226,13 +225,29 @@ enum DirSizeOutcome {
 
 // ── DirSizeCache ─────────────────────────────────────────────────────────────
 
+#[derive(Clone, Copy)]
+pub(crate) struct CacheLimits {
+    panel: Duration,
+    explorer: Duration,
+}
+
+impl CacheLimits {
+    pub(crate) fn from_settings(general: &crate::state::settings::GeneralSettings) -> Self {
+        Self {
+            panel: Duration::from_secs(general.panel_size_cache_seconds),
+            explorer: Duration::from_secs(general.disk_explorer_cache_minutes * 60),
+        }
+    }
+}
+
 struct CacheEntry {
     size: u64,
     computed_at: Instant,
+    used_by_explorer: bool,
 }
 
 /// Scoped cache for computed directory sizes.  Keyed by full filesystem path.
-/// Entries expire after CACHE_TTL (1 minute).
+/// Only measurements used by an explorer qualify for its longer lifetime.
 pub struct DirSizeCache {
     entries: HashMap<String, CacheEntry>,
 }
@@ -244,22 +259,39 @@ impl DirSizeCache {
         }
     }
 
-    /// Returns the cached size if the entry exists and has not expired.
-    pub fn get(&self, path: &str) -> Option<u64> {
-        self.entries
-            .get(path)
-            .filter(|e| e.computed_at.elapsed() < CACHE_TTL)
-            .map(|e| e.size)
+    fn get(&mut self, path: &str, explorer: bool, limits: CacheLimits) -> Option<u64> {
+        let entry = self.entries.get_mut(path)?;
+        let age = entry.computed_at.elapsed();
+        let ttl = if explorer { limits.explorer } else { limits.panel };
+        if age >= ttl || (!entry.used_by_explorer && age >= limits.panel) {
+            return None;
+        }
+        // Adopt fresh regular measurements without reviving expired ones or
+        // resetting the clock each time the user navigates up a level.
+        entry.used_by_explorer |= explorer;
+        Some(entry.size)
     }
 
-    fn insert(&mut self, path: String, size: u64) {
+    fn insert(&mut self, path: String, size: u64, used_by_explorer: bool) {
         self.entries.insert(
             path,
             CacheEntry {
                 size,
                 computed_at: Instant::now(),
+                used_by_explorer,
             },
         );
+    }
+
+    fn invalidate_ancestors(&mut self, path: &Path) {
+        for ancestor in path.ancestors() {
+            self.entries.remove(ancestor.to_string_lossy().as_ref());
+        }
+    }
+
+    fn refresh_tree(&mut self, root: &Path) {
+        self.invalidate_ancestors(root);
+        self.entries.retain(|path, _| !Path::new(path).starts_with(root));
     }
 
     /// Remove an entry so the next calculation starts fresh.
@@ -310,8 +342,16 @@ impl DirSizeQueue {
     }
 
     /// Return a cached size for `path` if one exists and has not expired.
-    pub async fn get_cached_size(&self, path: &str) -> Option<u64> {
-        self.cache.lock().await.get(path)
+    pub(crate) async fn get_cached_size(&self, path: &str, explorer: bool, limits: CacheLimits) -> Option<u64> {
+        self.cache.lock().await.get(path, explorer, limits)
+    }
+
+    pub async fn directory_changed(&self, path: &Path) {
+        self.cache.lock().await.invalidate_ancestors(path);
+    }
+
+    pub async fn refresh_tree(&self, root: &Path) {
+        self.cache.lock().await.refresh_tree(root);
     }
 
     /// Invalidate the cache entry for `path` (called before explicit recalculation).
@@ -819,7 +859,7 @@ async fn run_work_item(
 
     if let Some(sender) = scan_result {
         if let DirSizeOutcome::Completed(result) = outcome {
-            cache.lock().await.insert(full_path, result.size);
+            cache.lock().await.insert(full_path, result.size, true);
             if owned_task {
                 let _ = sender.send(result.size);
             }
@@ -835,7 +875,7 @@ async fn run_work_item(
                 eprintln!(
                     "[dirsize] stale finish ignored: worker={worker_id} task={task_id} panel={panel_id} entry={entry_name} size={size}"
                 );
-                cache.lock().await.insert(full_path, size);
+                cache.lock().await.insert(full_path, size, false);
                 return;
             }
             let elapsed_ms = now().saturating_sub(started_at);
@@ -901,7 +941,7 @@ async fn run_work_item(
                     ),
                 }
             }
-            cache.lock().await.insert(full_path, size);
+            cache.lock().await.insert(full_path, size, false);
         }
         DirSizeOutcome::Cancelled => {
             let elapsed_ms = now().saturating_sub(started_at);
@@ -1366,6 +1406,67 @@ fn calculate_dir_size(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explorer_extends_only_fresh_measurements_and_does_not_slide_expiry() {
+        let limits = CacheLimits::from_settings(&Default::default());
+        let mut cache = DirSizeCache::new();
+        cache.insert("/regular".into(), 1, false);
+        cache.insert("/adopted".into(), 2, false);
+        cache.insert("/explorer".into(), 3, true);
+        assert_eq!(cache.get("/adopted", true, limits), Some(2));
+        for entry in cache.entries.values_mut() {
+            entry.computed_at -= limits.panel;
+        }
+        assert_eq!(cache.get("/regular", true, limits), None);
+        assert_eq!(cache.get("/adopted", false, limits), None);
+        assert_eq!(cache.get("/adopted", true, limits), Some(2));
+        assert_eq!(cache.get("/explorer", false, limits), None);
+        assert_eq!(cache.get("/explorer", true, limits), Some(3));
+        for entry in cache.entries.values_mut() {
+            entry.computed_at -= limits.explorer - limits.panel;
+        }
+        assert_eq!(cache.get("/explorer", true, limits), None);
+        assert_eq!(cache.get("/adopted", true, limits), None);
+    }
+
+    #[test]
+    fn explorer_refresh_and_changes_invalidate_only_affected_totals() {
+        let limits = CacheLimits::from_settings(&Default::default());
+        let mut cache = DirSizeCache::new();
+        for path in ["/a", "/a/b", "/a/b/c", "/a/beta"] {
+            cache.insert(path.into(), 42, true);
+        }
+        cache.invalidate_ancestors(Path::new("/a/b"));
+        assert_eq!(cache.get("/a", true, limits), None);
+        assert_eq!(cache.get("/a/b", true, limits), None);
+        assert_eq!(cache.get("/a/b/c", true, limits), Some(42));
+        cache.refresh_tree(Path::new("/a/b"));
+        assert_eq!(cache.get("/a/b/c", true, limits), None);
+        assert_eq!(cache.get("/a/beta", true, limits), Some(42));
+    }
+
+    #[test]
+    fn cache_limits_follow_live_settings_even_when_explorer_is_shorter() {
+        let mut general = crate::state::settings::GeneralSettings::default();
+        let mut cache = DirSizeCache::new();
+        cache.insert("/folder".into(), 17, true);
+        cache.entries.get_mut("/folder").unwrap().computed_at -= Duration::from_secs(90);
+        let limits = CacheLimits::from_settings(&general);
+        assert_eq!(cache.get("/folder", true, limits), Some(17));
+        assert_eq!(cache.get("/folder", false, limits), None);
+        general.panel_size_cache_seconds = 120;
+        general.disk_explorer_cache_minutes = 1;
+        let limits = CacheLimits::from_settings(&general);
+        assert_eq!(cache.get("/folder", true, limits), None);
+        assert_eq!(cache.get("/folder", false, limits), Some(17));
+        general.panel_size_cache_seconds = 0;
+        general.disk_explorer_cache_minutes = 0;
+        let limits = CacheLimits::from_settings(&general);
+        cache.insert("/new".into(), 18, true);
+        assert_eq!(cache.get("/new", true, limits), None);
+        assert_eq!(cache.get("/new", false, limits), None);
+    }
 
     fn tracked(task_id: u64, status: DirSizeTaskStatus) -> TrackedTask {
         let (cancel_tx, _) = watch::channel(false);

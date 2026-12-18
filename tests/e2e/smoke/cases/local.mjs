@@ -848,6 +848,20 @@ async function verifyLocationSortReset(browser, observer) {
     label: "settings roving tab focus restored",
   });
 
+  const original = observer.state.settings.general;
+  for (const key of ["panelSizeCacheSeconds", "diskExplorerCacheMinutes"]) {
+    const previous = original[key];
+    const next = previous === 0 ? 3 : 0;
+    const selector = `[data-testid="${key}"]`;
+    try {
+      await setTextInputValue(browser, selector, String(next));
+      await waitFor(() => observer.state.settings.general[key] === next, { label: `apply ${key}` });
+    } finally {
+      await setTextInputValue(browser, selector, String(previous));
+      await waitFor(() => observer.state.settings.general[key] === previous, { label: `restore ${key}` });
+    }
+  }
+
   const toggle = await browser.$('[data-testid="remember-sort-per-location"]');
   if (!(await toggle.isSelected())) throw new Error("location sort toggle is not enabled in settings");
   await (await browser.$('[data-testid="remember-sort-per-location"]')).click();

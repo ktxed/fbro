@@ -450,18 +450,28 @@ async fn handle_connection(
 
                 if let ServerMessage::JobEvent { ref job_id, ref event, .. } = msg {
                     if event == "Completed" || event == "Cancelled" || event == "Failed" {
-                        let panels_to_rescan = {
+                        let (panels_to_rescan, changed_paths) = {
                             let state_guard = state.lock().await;
                             if let Some(job) = state_guard.job_store.jobs.get(job_id) {
                                 let mut panels = vec![job.source_panel.clone()];
                                 if let Some(dest_panel) = &job.dest_panel {
                                     panels.push(dest_panel.clone());
                                 }
-                                panels
+                                let mut changed = Vec::new();
+                                if let crate::jobs::JobKind::FileOp(meta) = &job.kind {
+                                    if !matches!(meta.op_type, crate::jobs::FileOpType::Copy) {
+                                        changed.push(job.source_path.clone());
+                                    }
+                                    changed.extend(job.dest_path.clone());
+                                }
+                                (panels, changed)
                             } else {
-                                vec![]
+                                (vec![], vec![])
                             }
                         };
+                        for path in changed_paths {
+                            dir_size_queue.directory_changed(std::path::Path::new(&path)).await;
+                        }
                         for panel_id in panels_to_rescan {
                             rescan_panel(
                                 &panel_id,
@@ -490,13 +500,17 @@ async fn handle_connection(
             Some(action) = watcher_action_rx.recv() => {
                 match action {
                     WatcherAction::DirChanged { panel_id } => {
-                        let (names, is_editor) = {
+                        let (names, is_editor, path) = {
                             let state_guard = state.lock().await;
                             (
                                 selected_names_for(&state_guard, &panel_id),
                                 state_guard.panels.get(&panel_id).is_some_and(|panel| panel.editor.is_some()),
+                                state_guard.panels.get(&panel_id).map(|panel| panel.path.clone()),
                             )
                         };
+                        if let Some(path) = path {
+                            dir_size_queue.directory_changed(std::path::Path::new(&path)).await;
+                        }
                         if is_editor {
                             // The editor tab's folder changed: maybe its file did.
                             tokio::spawn(crate::ws::intents::editor::check_external_change(
@@ -516,6 +530,7 @@ async fn handle_connection(
                         ).await;
                     }
                     WatcherAction::DirDeleted { panel_id, path } => {
+                        dir_size_queue.refresh_tree(&path).await;
                         navigate_up_safe(
                             &panel_id,
                             &path,

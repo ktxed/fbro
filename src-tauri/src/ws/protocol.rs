@@ -821,6 +821,8 @@ pub struct GeneralSettingsSchema {
     pub show_hidden_default: bool,
     pub show_button_bar: bool,
     pub panel_min_width_percent: u8,
+    pub panel_size_cache_seconds: u64,
+    pub disk_explorer_cache_minutes: u64,
     pub os_notifications_enabled: bool,
     pub remote_retire_idle_seconds: u64,
     pub remote_retire_busy_seconds: u64,

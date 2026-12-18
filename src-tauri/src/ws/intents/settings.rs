@@ -255,6 +255,20 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 };
                 state_guard.settings.general.show_button_bar = v;
             }
+            "panelSizeCacheSeconds" | "diskExplorerCacheMinutes" => {
+                use crate::state::settings::{MAX_DISK_EXPLORER_CACHE_MINUTES, MAX_PANEL_SIZE_CACHE_SECONDS};
+                let (field, max) = if key == "panelSizeCacheSeconds" {
+                    (&mut state_guard.settings.general.panel_size_cache_seconds, MAX_PANEL_SIZE_CACHE_SECONDS)
+                } else {
+                    (&mut state_guard.settings.general.disk_explorer_cache_minutes, MAX_DISK_EXPLORER_CACHE_MINUTES)
+                };
+                let Some(duration) = value.as_u64().filter(|v| *v <= max) else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, &format!("{key} must be an integer from 0 to {max}")).await;
+                    return;
+                };
+                *field = duration;
+            }
             "panelMinWidthPercent" => {
                 let Some(v) = value.as_i64() else {
                     drop(state_guard);
@@ -782,6 +796,8 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 "showHiddenDefault": general.show_hidden_default,
                 "showButtonBar": general.show_button_bar,
                 "panelMinWidthPercent": general.panel_min_width_percent,
+                "panelSizeCacheSeconds": general.panel_size_cache_seconds,
+                "diskExplorerCacheMinutes": general.disk_explorer_cache_minutes,
                 "osNotificationsEnabled": general.os_notifications_enabled,
                 "remoteRetireIdleSeconds": general.remote_retire_idle_seconds,
                 "remoteRetireBusySeconds": general.remote_retire_busy_seconds,

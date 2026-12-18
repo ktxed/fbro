@@ -68,6 +68,9 @@ export async function runDiskSpaceFlow(browser, observer) {
   await cursor(id, "large.bin");
   await pressPanelKey(browser, id, "ArrowRight");
   await browser.$('.disk-tile[aria-current="true"][title*="512"]').waitForExist();
+  fs.writeFileSync(hostPath(root + "/nested/child.bin"), Buffer.alloc(640));
+  await pressPanelKey(browser, id, "r");
+  await browser.$('.disk-tile[aria-current="true"][title*="640"]').waitForExist();
   await pressPanelKey(browser, id, "ArrowLeft");
   await cursor(id, "large.bin");
   await pressPanelKey(browser, id, "ArrowRight");

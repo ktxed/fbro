@@ -816,6 +816,8 @@ export interface GeneralSettings {
   showButtonBar: boolean;
   /** Smallest share of the panel area, in percent, a panel may be dragged to. */
   panelMinWidthPercent: number;
+  panelSizeCacheSeconds: number;
+  diskExplorerCacheMinutes: number;
   osNotificationsEnabled: boolean;
   /** Seconds an unused remote source may stay unreachable (greyed out) before it is removed; 0 never removes it. */
   remoteRetireIdleSeconds: number;
