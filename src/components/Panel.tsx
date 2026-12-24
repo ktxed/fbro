@@ -264,7 +264,7 @@ function GitBubbleActions({
   );
 }
 
-function computeGridMetrics(listEl: HTMLElement | null) {
+function computeGridMetrics(listEl: HTMLElement | null, geoCardHeight?: number) {
   if (!listEl) return { cols: 1, cardWidth: GRID_CARD_MIN_WIDTH, cardHeight: 168, pageRows: 1 };
   // A tab or layout can be briefly hidden while it is being swapped. Avoid
   // turning that transient measurement into invalid absolute card positions.
@@ -277,7 +277,7 @@ function computeGridMetrics(listEl: HTMLElement | null) {
   //               + size (~13px) + date (~13px) on separate lines
   //               + 4px card padding × 2 + a few px slack
   // Total non-thumb chrome ≈ 52 px.
-  const cardHeight = listEl.classList.contains("geo-list") ? 56 : Math.round(cardWidth * 0.75) + 52;
+  const cardHeight = geoCardHeight ?? (Math.round(cardWidth * 0.75) + 52);
   const pageRows = Math.max(1, Math.floor(listEl.clientHeight / (cardHeight + GRID_GAP)));
   return { cols, cardWidth, cardHeight, pageRows };
 }
@@ -1090,6 +1090,9 @@ export function Panel({
   }, []);
   const windowStart = panel.windowStart ?? 0;
   const geo = panel.viewMode === "geo";
+  // Two filename lines at 1.3em plus card padding and border. Keep the same
+  // stride for expanded cards, scrolling, and keyboard page navigation.
+  const geoCardHeight = geo ? Math.max(56, 2 * Math.ceil(appState.fontSize * 1.3) + 10) : undefined;
   const geoNavigation = useRef<GeoNavigation>(null);
   const isGrid = (panel.viewMode === "grid" || (geo && panel.geoLayout !== "list")) && panel.supportsThumbnails;
   const gitHeaderState = panel.git ? (panel.git.clean ? "ready" : "warning") : null;
@@ -1212,7 +1215,7 @@ export function Panel({
     const list = listRef.current;
     if (!list) return;
     const update = () => {
-      const m = computeGridMetrics(list);
+      const m = computeGridMetrics(list, geoCardHeight);
       setGridMetrics((prev) =>
         prev.cols === m.cols && prev.cardWidth === m.cardWidth && prev.cardHeight === m.cardHeight && prev.pageRows === m.pageRows
           ? prev
@@ -1223,7 +1226,7 @@ export function Panel({
     const ro = new ResizeObserver(update);
     ro.observe(list);
     return () => ro.disconnect();
-  }, []);
+  }, [geoCardHeight]);
 
   // `g` changes the rendering mode without necessarily resizing this element,
   // so ResizeObserver alone can leave a stale column count in place. Refresh
@@ -1232,7 +1235,7 @@ export function Panel({
     if (!isGrid) return;
     const list = listRef.current;
     if (!list) return;
-    const metrics = computeGridMetrics(list);
+    const metrics = computeGridMetrics(list, geoCardHeight);
     setGridMetrics((previous) =>
       previous.cols === metrics.cols
         && previous.cardWidth === metrics.cardWidth
@@ -1241,7 +1244,7 @@ export function Panel({
         ? previous
         : metrics,
     );
-  }, [isGrid, panelId]);
+  }, [isGrid, panelId, geoCardHeight]);
 
   // Cursor-dwell tooltip: in grid mode, after the listing cursor stays on a
   // card for 2 s and that card has any ellipsed text, render an expanded
@@ -1262,7 +1265,7 @@ export function Panel({
 
   useEffect(() => {
     setTooltipCard(null);
-  }, [panel.path, panel.sourceId]);
+  }, [panel.path, panel.sourceId, geoCardHeight]);
 
   // After the tooltip mounts/updates, check whether the name is *still*
   // clipped (its 2-line clamp is overflowing). If so, expose an [i] button
@@ -1507,7 +1510,7 @@ export function Panel({
       const scrollTop = list.scrollTop;
       const viewportHeight = list.clientHeight;
       if (isGridMode) {
-        const { cols, cardHeight } = computeGridMetrics(list);
+        const { cols, cardHeight } = computeGridMetrics(list, geoCardHeight);
         const rowStride = cardHeight + GRID_GAP;
         const firstVisibleRow = Math.floor(scrollTop / rowStride);
         const visibleRows = Math.ceil((scrollTop + viewportHeight) / rowStride) - firstVisibleRow;
@@ -1528,7 +1531,7 @@ export function Panel({
       const count = visibleCount + 2 * buffer;
       client.sendIntent("RequestWindow", panelId, { start, count });
     });
-  }, [isWindowed, isGridMode, panelId, client]);
+  }, [isWindowed, isGridMode, panelId, client, geoCardHeight]);
   useEffect(() => {
     // New listing data needs a geometry report without scrolling back to the
     // cursor when only the buffered render slice changes length.
@@ -1911,8 +1914,8 @@ export function Panel({
           const list = listRef.current;
           return list ? Math.max(1, Math.floor(list.clientHeight / ROW_HEIGHT)) : 1;
         },
-        getGridCols: () => computeGridMetrics(listRef.current).cols,
-        getGridPageRows: () => computeGridMetrics(listRef.current).pageRows,
+        getGridCols: () => computeGridMetrics(listRef.current, geoCardHeight).cols,
+        getGridPageRows: () => computeGridMetrics(listRef.current, geoCardHeight).pageRows,
       });
       return;
     }

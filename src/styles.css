@@ -8510,8 +8510,20 @@ textarea,
 .geo-tools { position:absolute; top:6px; left:6px; display:grid; gap:2px; z-index:3; font-size:17px; }
 .geo-credit { position:absolute; bottom:0; right:0; background:var(--bg-header); padding:2px 5px; font-size:11px; pointer-events:none; }
 .geo-list { min-height:72px; }
-.geo-list .panel__card:not(.panel__card--tooltip) { display:grid; grid-template-columns:56px minmax(0,1fr); grid-template-rows:1fr 1fr; gap:2px 6px; }
-.geo-list .panel__card > .panel__thumb { grid-row:1/3; }
+/* Expanded Geo Grid cards keep the compact thumbnail beside the name. */
+.geo-list .panel__card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+  gap: 2px 6px;
+  align-items: center;
+}
+.geo-list .panel__card > .panel__thumb { grid-row: 1 / 3; width: 100%; }
+.geo-list .panel__card-name,
+.geo-list .panel__card-name-row { margin-top: 0; }
+.geo-list .panel__card-name-row { grid-row: 1 / 3; min-width: 0; }
+.geo-list .panel__card--tooltip .panel__card-name { overflow-wrap: anywhere; }
+.geo-list .panel__card--tooltip .panel__card-meta { display: none; }
 .geo-list .panel__card-meta { overflow:hidden; white-space:nowrap; display:block; }
 .geo-list .panel__card-date { display:none; }
 @media (prefers-reduced-motion:reduce) { .geo-pin .panel__thumb, .geo-pin .panel__thumb-img { transition:none; } }

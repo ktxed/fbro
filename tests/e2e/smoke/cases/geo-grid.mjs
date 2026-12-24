@@ -8,7 +8,8 @@ export async function runGeoGridFlow(browser, observer) {
   const root = backendPath("a", "src", "geo-grid");
   fs.mkdirSync(hostPath(root + "/nested"), { recursive: true });
   const photo = new URL("../fixtures/geo.jpg", import.meta.url);
-  for (const name of ["a.jpg", "b.jpg", "nested/c.jpg"]) fs.copyFileSync(photo, hostPath(root + "/" + name));
+  const longName = "a-20211010_162316-long-filename.jpg";
+  for (const name of [longName, "b.jpg", "nested/c.jpg"]) fs.copyFileSync(photo, hostPath(root + "/" + name));
   fs.writeFileSync(hostPath(root + "/bad.jpg"), "invalid");
   const video = fs.readFileSync(new URL("../fixtures/geo.mov", import.meta.url));
   const location = video.indexOf("+45.9833+009.2500/");
@@ -74,6 +75,20 @@ export async function runGeoGridFlow(browser, observer) {
 
     await browser.$('[data-testid="geo-layout-toggle"][aria-label="Switch to compact rows"]').waitForExist();
     await browser.$(".geo-list .panel__card--cursor .panel__thumb").waitForExist();
+    await browser.$(`.geo-list [data-entry-name="${longName}"]`).click();
+    await waitFor(() => browser.execute(() => {
+      const card = document.querySelector(".geo-list .panel__card--tooltip");
+      if (!card) return false;
+      const box = card.getBoundingClientRect();
+      const thumb = card.querySelector(".panel__thumb").getBoundingClientRect();
+      const name = card.querySelector(".panel__card-name");
+      const text = name.getBoundingClientRect();
+      return thumb.right <= text.left && thumb.height >= 40
+        && text.top >= box.top && text.bottom <= box.bottom
+        && name.scrollHeight <= name.clientHeight + 1
+        && !card.querySelector(".panel__card-meta").getClientRects().length;
+    }), { label: "Expanded Geo Grid card shows the full filename beside the thumbnail" });
+    await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "geo-expanded.png"));
     await pressPanelKey(browser, id, "f");
     await browser.keys("b.jpg".split(""));
     await browser.$('.geo-photo[title="b.jpg"]').waitForExist();
