@@ -38,6 +38,10 @@ export async function verifyThumbnailQueue(browser, observer) {
   await expectModalFocus(browser, '[data-modal-id="jobs"] .modal__btn--primary', "jobs Close focus");
   await browser.keys("Tab");
   await expectModalFocus(browser, "#jobs-tab-jobs", "jobs tab focus");
+  for (const tab of ["sources", "peers"]) {
+    await browser.keys("ArrowRight");
+    await expectModalFocus(browser, `#jobs-tab-${tab}`, `${tab} tab keyboard focus`);
+  }
   await browser.keys("ArrowRight");
   if (!observer.state.settings.general.supportsManagedThumbnails) {
     if (await (await browser.$("#jobs-tab-thumbnails")).isExisting()) {
@@ -47,7 +51,7 @@ export async function verifyThumbnailQueue(browser, observer) {
     await browser.keys("Home");
     await expectModalFocus(browser, "#jobs-tab-jobs", "native provider first tab");
     await browser.keys("End");
-    await expectModalFocus(browser, "#jobs-tab-cache", "native provider last tab");
+    await expectModalFocus(browser, "#jobs-tab-notifications", "native provider last tab");
     await browser.keys("Escape");
     await (await browser.$('[data-modal-id="jobs"]')).waitForDisplayed({ timeout: 10_000, reverse: true });
     await waitFor(() => browser.execute(() => document.activeElement?.getAttribute("data-testid") === "panel-left"),

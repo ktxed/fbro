@@ -82,8 +82,8 @@ http://127.0.0.1:{fileServerPort}/__thumb__/{size}/{percent-encoded-host-path}?p
 | `panelId`, `panelEpoch` | Required listing scope; obsolete or missing scopes return `204` without generation |
 | `percent-encoded-host-path` | Absolute host filesystem path, percent-encoded (same encoding as `encodeURIComponent`) |
 
-The size in the URL is the card width in pixels. The FE reads this from
-`gridMetrics.cardWidth`, which is measured from the DOM after each resize.
+Grid cards and Geo Grid pins request the same 128-pixel size, so both
+can reuse a cached thumbnail across layout changes.
 
 Expanded grid cards reflect the entry's current backend selection state,
 including changes while expanded. Their selection fill is composited over an
@@ -275,9 +275,12 @@ last good thumbnail intact.
 
 ### 8.3 Image thumbnailing
 
-Uses the `image` crate. Files larger than `thumbnail_max_image_size_mb` (user
-configurable, default 100 MiB) are skipped to avoid memory blowup on raw /
-multi-gigapixel images.
+Linux checks the configured file size limit (default 100 MiB) before decoding.
+For JPEG content, GTK's GdkPixbuf JPEG loader receives the target dimensions
+before decoding. This lets it downsample large photos during decompression.
+The worker streams the file in cancellable chunks and encodes the scaled
+image as PNG. The `image` crate handles other supported image formats and
+serves as a fallback when the JPEG loader is unavailable or fails.
 
 ### 8.4 Video thumbnailing (`linux-video` feature)
 
@@ -431,8 +434,10 @@ linux-video = ["ffmpeg-next"]
 
 Local thumbnail requests and Geo Grid share a separate SQLite index,
 `geo-cache.sqlite3` in the fbro configuration directory. The cache stores
-the host path, modification time, size and nullable coordinates. Clearing
-the thumbnail cache also clears this index. Media bytes stay local.
+the host path, modification time, size and nullable coordinates. Each scan
+and thumbnail worker reuses prepared lookup and insert statements on its
+own connection. Clearing the thumbnail cache also clears this index.
+Media bytes stay local.
 
 The Geo Grid scan uses the driver's local path and reads embedded GPS with
 nom-exif on a blocking worker. It checks for cancellation between files.

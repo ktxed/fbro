@@ -108,31 +108,26 @@ fn lookup(db: Option<&Connection>, path: &Path) -> Option<Point> {
         .duration_since(std::time::UNIX_EPOCH)
         .ok()?
         .as_nanos() as i64;
-    if let Some(c) = db {
-        if let Ok(hit) = c.query_row(
-            "SELECT lon,lat FROM gps WHERE path=? AND modified=? AND size=?",
-            params![key, stamp, meta.len() as i64],
-            |r| {
-                Ok(r.get::<_, Option<f64>>(0)?
-                    .zip(r.get::<_, Option<f64>>(1)?)
-                    .map(|(x, y)| [x, y]))
-            },
-        ) {
+    const SELECT: &str = "SELECT lon,lat FROM gps WHERE path=? AND modified=? AND size=?";
+    if let Some(mut query) = db.and_then(|c| c.prepare_cached(SELECT).ok()) {
+        if let Ok(hit) = query.query_row(params![key, stamp, meta.len() as i64], |r| {
+            Ok(r.get::<_, Option<f64>>(0)?
+                .zip(r.get::<_, Option<f64>>(1)?)
+                .map(|(x, y)| [x, y]))
+        }) {
             return hit.filter(usable_location);
         }
     }
     let point = read(path)?;
-    if let Some(c) = db {
-        let _ = c.execute(
-            "INSERT OR REPLACE INTO gps VALUES(?,?,?,?,?)",
-            params![
-                key,
-                stamp,
-                meta.len() as i64,
-                point.map(|p| p[0]),
-                point.map(|p| p[1])
-            ],
-        );
+    const INSERT: &str = "INSERT OR REPLACE INTO gps VALUES(?,?,?,?,?)";
+    if let Some(mut insert) = db.and_then(|c| c.prepare_cached(INSERT).ok()) {
+        let _ = insert.execute(params![
+            key,
+            stamp,
+            meta.len() as i64,
+            point.map(|p| p[0]),
+            point.map(|p| p[1])
+        ]);
     }
     point
 }

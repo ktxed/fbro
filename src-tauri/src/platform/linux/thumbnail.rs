@@ -246,14 +246,27 @@ fn generate_image(
     if cancelled.load(Ordering::Relaxed) {
         return None;
     }
-    let img = image::ImageReader::new(std::io::BufReader::new(CancellableRead {
+    let mut input = std::io::BufReader::new(CancellableRead {
         file: fs::File::open(path).ok()?,
         cancelled,
-    }))
-    .with_guessed_format()
-    .ok()?
-    .decode()
-    .ok()?;
+    });
+    let format = image::ImageReader::new(&mut input)
+        .with_guessed_format()
+        .ok()?
+        .format()?;
+    if format == ImageFormat::Jpeg {
+        if let Some(png) = scaled_jpeg(&mut input, size, cancelled) {
+            return Some(png);
+        }
+        // Some installations lack the JPEG loader. Retain the Rust decoder.
+        if cancelled.load(Ordering::Relaxed) {
+            return None;
+        }
+        std::io::Seek::rewind(&mut input).ok()?;
+    }
+    let img = image::ImageReader::with_format(input, format)
+        .decode()
+        .ok()?;
     if cancelled.load(Ordering::Relaxed) {
         return None;
     }
@@ -266,6 +279,42 @@ fn generate_image(
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
         .ok()?;
     Some(buf)
+}
+
+// Request scaling before JPEG decompression, so large camera images never
+// need a full-resolution RGB buffer in the common case.
+fn scaled_jpeg(
+    input: &mut impl std::io::Read,
+    size: u32,
+    cancelled: &AtomicBool,
+) -> Option<Vec<u8>> {
+    use gtk::gdk_pixbuf::{prelude::PixbufLoaderExt, PixbufLoader};
+
+    let loader = PixbufLoader::with_type("jpeg").ok()?;
+    loader.connect_size_prepared(move |loader, w, h| {
+        if w > 0 && h > 0 {
+            let scale = f64::from(size) / f64::from(w.max(h));
+            let scaled = |n| (f64::from(n) * scale).round().max(1.) as i32;
+            loader.set_size(scaled(w), scaled(h));
+        }
+    });
+    // Close the loader on every exit, including cancelled reads.
+    let mut chunk = [0; 32 * 1024];
+    let complete = loop {
+        match input.read(&mut chunk) {
+            Ok(0) => break true,
+            Ok(n) if loader.write(&chunk[..n]).is_ok() => (),
+            _ => break false,
+        }
+    };
+    loader.close().ok()?;
+    if !complete || cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
+    loader
+        .pixbuf()?
+        .save_to_bufferv("png", &[("compression", "1")])
+        .ok()
 }
 
 struct CancellableRead<'a> {
@@ -392,6 +441,26 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_file(&self.0);
         }
+    }
+
+    #[test]
+    fn scaled_jpeg_preserves_aspect_ratio_and_outputs_png() {
+        for (w, h, expected) in [(800, 600, (128, 96)), (600, 800, (96, 128))] {
+            let mut jpeg = Cursor::new(Vec::new());
+            image::DynamicImage::new_rgb8(w, h)
+                .write_to(&mut jpeg, ImageFormat::Jpeg)
+                .unwrap();
+            jpeg.rewind().unwrap();
+            let png = scaled_jpeg(&mut jpeg, 128, &AtomicBool::new(false)).unwrap();
+            let decoded = image::load_from_memory_with_format(&png, ImageFormat::Png).unwrap();
+            assert_eq!((decoded.width(), decoded.height()), expected);
+        }
+    }
+
+    #[test]
+    fn scaled_jpeg_rejects_failed_reads() {
+        let mut bad = Cursor::new(b"not JPEG");
+        assert!(scaled_jpeg(&mut bad, 128, &AtomicBool::new(false)).is_none());
     }
 
     #[test]
