@@ -635,5 +635,8 @@ The backend projects the filtered, nonrecursive media index into the visible
 map rectangle. Only files in that projection are listing entries. Selection
 and cursor follow file identity within the new projection. The normal listing
 window protocol still applies. OpenLayers renders the basemap and positions
-one thumbnail per group, with counts above 99 displayed as 99+. Hover pauses
+one thumbnail per group, with counts above 99 displayed as 99+. Slides advance
+every five seconds. Clicking a thumbnail drills into the group like its badge
+and focuses the displayed file by name across the viewport change. Clicking
+a single file zooms in two levels around its position. Hover pauses
 rotation and restores full opacity. Reduced motion starts with slides paused.

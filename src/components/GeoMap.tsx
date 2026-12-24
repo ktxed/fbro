@@ -27,6 +27,7 @@ type Props = {
   close: () => void;
 };
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const SLIDE_INTERVAL_MS = 5000;
 
 function Pin({ group, cursor, paused, dim, thumb, open, drill }: {
   group: Group; cursor: number; paused: boolean; dim: boolean; thumb: Props["thumb"];
@@ -51,7 +52,7 @@ function Pin({ group, cursor, paused, dim, thumb, open, drill }: {
         setFrame(n => (n + 1) % group.length);
         setFading(false);
       }, reduced() ? 0 : 280);
-    }, 4000 + group[0][0] % 11 * 137);
+    }, SLIDE_INTERVAL_MS);
     return () => { clearInterval(timer); clearTimeout(swap); };
   }, [group, paused, hover, current]);
   const url = thumb(shown[1]);
@@ -145,24 +146,30 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     history.current.push({ center: v.getCenter()!, zoom: v.getZoom()! });
     setOnly(undefined);
   }
-  function center([index,name,point]: Member) {
+  function center([index,name,point]: Member, zoomIn = false) {
     remember();
     const view = map.current!.getView();
     const size = Math.min(...map.current!.getSize()!);
     const res = 10000 / size / getPointResolution(view.getProjection(),1,point);
     pending.current = name;
     send("SetCursor", { index });
-    view.animate({ center: point, resolution: res, duration },
+    const resolution = zoomIn ? Math.max(view.getMinResolution(), view.getResolution()! / 4) : res;
+    view.animate({ center: point, resolution, duration },
       done => { if (done && pending.current === name) latest.current.report(); });
   }
-  function drill(group: Group) {
+  function drill(group: Group, clicked?: Member) {
+    if (clicked && group.length === 1) return center(clicked, true);
     const bounds = boundingExtent(group.map(m => m[2]));
     const view = map.current!.getView();
+    // Focus immediately, then preserve identity when zoom reindexes the listing.
+    if (clicked) send("SetCursor", { index: clicked[0] });
     if ((bounds[0] === bounds[2] && bounds[1] === bounds[3]) || view.getZoom()! >= 19.99) {
+      if (only !== group[0][1]) pending.current = clicked?.[1];
       setOnly(group[0][1]);
       return;
     }
     remember();
+    pending.current = clicked?.[1];
     fit(bounds, duration, 20);
   }
   function zoom(delta: number) {
@@ -210,7 +217,7 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
       <div ref={target} className="geo-base" />
       <div ref={pins} className="geo-pins">{groups.map((g,i) =>
         <Pin key={g[0][1]} group={g} cursor={panel.cursor} paused={paused} thumb={thumb}
-          dim={groups.length > 6 && i % 3 === 1} open={center} drill={() => drill(g)} />)}</div>
+          dim={groups.length > 6 && i % 3 === 1} open={item => drill(g, item)} drill={() => drill(g)} />)}</div>
       <div className="geo-tools">
         <button tabIndex={-1} aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1)}>+</button>
         <button tabIndex={-1} aria-label="Zoom out" title="Zoom out" onClick={() => zoom(-1)}>−</button>

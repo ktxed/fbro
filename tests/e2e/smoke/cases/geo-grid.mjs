@@ -11,7 +11,10 @@ export async function runGeoGridFlow(browser, observer) {
   for (const name of ["a.jpg", "b.jpg", "nested/c.jpg"]) fs.copyFileSync(photo, hostPath(root + "/" + name));
   fs.writeFileSync(hostPath(root + "/bad.jpg"), "invalid");
   const video = fs.readFileSync(new URL("../fixtures/geo.mov", import.meta.url));
-  video.write("+00.0000+000.0000/", video.indexOf("+45.9833+009.2500/"), "ascii");
+  const location = video.indexOf("+45.9833+009.2500/");
+  video.write("+45.9850+009.2500/", location, "ascii");
+  fs.writeFileSync(hostPath(root + "/nearby.mov"), video);
+  video.write("+00.0000+000.0000/", location, "ascii");
   fs.writeFileSync(hostPath(root + "/null-island.mov"), video);
   await goToPanelPath(browser, observer, "left", root);
   const old = observer.state.settings.general.geoMapStyle ?? "";
@@ -26,9 +29,9 @@ export async function runGeoGridFlow(browser, observer) {
     await browser.$(".geo-map").waitForExist();
     const id = await browser.execute(() => document.querySelector(".geo-map").closest(".panel").dataset.panelId);
     await waitFor(() => browser.execute(() =>
-      document.querySelector(".geo-badge")?.textContent === "2"
-      && document.querySelector(".geo-map .disk-caption span")?.textContent === "In view 2 / 2"),
-      { label: "Only two geotagged files, excluding the Null Island video" });
+      document.querySelector(".geo-badge")?.textContent === "3"
+      && document.querySelector(".geo-map .disk-caption span")?.textContent === "In view 3 / 3"),
+      { label: "Only three geotagged files, excluding the Null Island video" });
     await browser.$(".geo-photo .panel__thumb-img--loaded").waitForExist();
     if (online) {
       await waitFor(() => browser.execute(() => {
@@ -39,6 +42,18 @@ export async function runGeoGridFlow(browser, observer) {
       }), { label: "OpenFreeMap paints the sample location" });
     }
     await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "geo-grid.png"));
+    // Let the slideshow advance away from the initial cursor before drilling.
+    await browser.$(".geo-map .disk-caption").moveTo();
+    const play = browser.$('.geo-map [aria-label="Play slideshow"]');
+    if (await play.isExisting()) await play.click();
+    await browser.$('.geo-photo[title="b.jpg"] .panel__thumb-img--loaded').waitForExist({ timeout: 18000 });
+    await browser.$('.geo-photo[title="b.jpg"]').click();
+    await waitFor(() => browser.execute(() =>
+      document.querySelectorAll(".geo-photo").length === 2
+      && document.querySelector(".geo-badge")?.textContent === "2"
+      && document.querySelector(".geo-list .panel__card--cursor")?.dataset.entryName === "b.jpg"
+      && document.activeElement === document.querySelector(".geo-map").closest(".panel")),
+    { label: "Clicking the second slide splits the group and focuses b.jpg" });
     await browser.$(".geo-badge").click();
     await waitFor(() => browser.execute(() => document.querySelector(".geo-map .disk-caption")?.textContent.includes("At pin")),
       { label: "Same-coordinate cluster is isolated" });
@@ -53,7 +68,7 @@ export async function runGeoGridFlow(browser, observer) {
         && b.querySelector("svg") && !b.textContent.trim());
     }), { label: "Four labeled icon buttons including a single layout toggle" });
     await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "geo-rows.png"));
-    await pressPanelKey(browser, id, "ArrowDown");
+    await browser.$('.geo-list .panel__row--cursor[data-entry-name="b.jpg"]').waitForExist();
     await browser.$('[data-testid="geo-layout-toggle"][aria-label="Switch to thumbnail grid"]').click();
     await browser.$('.geo-list .panel__card--cursor[data-entry-name="b.jpg"]').waitForExist();
 
