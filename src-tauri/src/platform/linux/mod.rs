@@ -57,7 +57,23 @@ fn decode_proc_mount_field(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+const DISABLE_DMABUF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+
+fn should_disable_dmabuf(has_nvidia: bool, is_set: impl Fn(&str) -> bool) -> bool {
+    has_nvidia && !is_set(DISABLE_DMABUF) && !is_set("WEBKIT_FORCE_DMABUF_RENDERER")
+}
+
 impl Platform for LinuxPlatform {
+    fn configure_webview_environment(&self) {
+        // NVIDIA's driver exposes one directory per GPU. WebKitGTK's DMA-BUF
+        // renderer can add visible input latency on these systems.
+        let has_nvidia = std::fs::read_dir("/proc/driver/nvidia/gpus")
+            .is_ok_and(|mut entries| entries.any(|entry| entry.is_ok()));
+        if should_disable_dmabuf(has_nvidia, |key| env::var_os(key).is_some()) {
+            env::set_var(DISABLE_DMABUF, "1");
+        }
+    }
+
     fn single_instance_plugin(&self) -> Option<tauri::plugin::TauriPlugin<tauri::Wry>> {
         Some(single_instance::plugin())
     }
@@ -485,6 +501,15 @@ impl Platform for LinuxPlatform {
 #[cfg(test)]
 mod tests {
     use super::decode_proc_mount_field;
+
+    #[test]
+    fn dmabuf_default_only_applies_to_nvidia_without_renderer_overrides() {
+        assert!(super::should_disable_dmabuf(true, |_| false));
+        assert!(!super::should_disable_dmabuf(false, |_| false));
+        for key in ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_FORCE_DMABUF_RENDERER"] {
+            assert!(!super::should_disable_dmabuf(true, |name| name == key));
+        }
+    }
 
     #[test]
     fn decodes_proc_mount_octal_escapes() {

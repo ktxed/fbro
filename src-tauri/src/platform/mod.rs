@@ -134,6 +134,9 @@ pub enum AlreadyRunningChoice {
 
 /// Abstraction over platform-specific environment queries and services.
 pub trait Platform: Send + Sync {
+    /// Called once on the main thread before GTK and WebKit start.
+    fn configure_webview_environment(&self) {}
+
     /// Plugin that hands a later launch over to the running instance (see
     /// `crate::single_instance`). `None`: several instances may run.
     fn single_instance_plugin(&self) -> Option<tauri::plugin::TauriPlugin<tauri::Wry>> {

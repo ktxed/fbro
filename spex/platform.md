@@ -38,6 +38,7 @@ Sync trait, `Send + Sync`. Grouped by purpose:
 
 | Method | Purpose |
 |---|---|
+| `configure_webview_environment()` | Before GTK starts, Linux sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` to reduce input lag when the NVIDIA driver lists a GPU in `/proc/driver/nvidia/gpus`, including hybrid systems. An existing `WEBKIT_DISABLE_DMABUF_RENDERER` or `WEBKIT_FORCE_DMABUF_RENDERER` takes precedence. Other platforms do nothing. |
 | `home_dir() -> String` | Current user's home. Used by `NavigateHome`, panel initialisation, and the `~` resolver. |
 | `disk_space(path) -> Option<(free, total)>` | Volume capacity for the FS containing `path`. |
 | `list_volumes() -> Vec<VolumeInfo>` | Mounted (and on Linux, also unmounted) volumes. Synchronous fallback path; the async `VolumeWatcher` (§4) is preferred. |

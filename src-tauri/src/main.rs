@@ -294,6 +294,9 @@ fn main() {
         }
     }
 
+    let platform = platform::create_platform();
+    platform.configure_webview_environment();
+
     #[cfg(target_os = "linux")]
     if std::env::var("WAYLAND_DISPLAY").is_ok() {
         std::env::set_var("GDK_BACKEND", "wayland");
@@ -303,8 +306,6 @@ fn main() {
     let _ = gtk::init();
 
     let is_frontend_only = frontend_only();
-
-    let platform = platform::create_platform();
 
     // The .app and `npm run tauri dev` share the bundle id and config dir;
     // a second copy asks the user, then hands over or quits.
