@@ -900,14 +900,17 @@ function applyPatch(state: AppState, msg: StatePatchMessage): AppState {
         updated.geoGroups = [];
         updated.geoCount = undefined;
         updated.geoBounds = undefined;
+        updated.geoFocus = undefined;
       }
       if (geo.geoLayout) updated.geoLayout = geo.geoLayout;
       if (geo.geoScan !== undefined) {
         updated.geoScan = geo.geoScan;
+        updated.geoFocus = geo.geoFocus;
         updated.geoBounds = geo.geoBounds;
         updated.geoGroups = [];
       }
       if (geo.geoGroups) {
+        updated.geoFocus = undefined;
         updated.geoGroups = geo.geoGroups;
         updated.geoCount = geo.geoCount;
       }
@@ -1848,6 +1851,8 @@ function reducer(state: AppState, action: AppAction): AppState {
         }
         case "QuitConfirmRequired":
           return applyQuitConfirmRequired(state, msg);
+        case "GeoLocationReady":
+          return state; // The open context menu consumes its own correlated reply.
         case "ClearIconCacheOk":
         case "ClearIconCacheFailed":
         case "OpenOsNotificationSettingsOk":

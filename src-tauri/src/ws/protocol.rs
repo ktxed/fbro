@@ -537,6 +537,12 @@ pub enum ServerMessage {
         kind: String,
         prompt: String,
     },
+    GeoLocationReady {
+        timestamp: u64,
+        #[serde(rename = "requestId")]
+        request_id: String,
+        available: bool,
+    },
     ThumbnailQueueReady {
         timestamp: u64,
         #[serde(rename = "requestId")]

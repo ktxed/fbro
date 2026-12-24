@@ -119,7 +119,7 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         | "CancelSizeCalculation"
         | "RequestWindow"
         | "SwitchFocus"
-        | "SetGeoLayout" | "SetGeoViewport"
+        | "QueryGeoLocation" | "SetGeoLayout" | "SetGeoViewport"
         | "SetPanelViewMode"
         | "RequestStateSnapshot" => panel::handle(name, scope, args, ctx).await,
         "OpenEntry"

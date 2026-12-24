@@ -543,7 +543,7 @@ pub async fn run_scan(
     if driver.is_local() && state.lock().await.panels.get(&panel_id)
         .is_some_and(|p| p.view_mode == crate::state::PanelViewMode::Geo) {
         if let Some(root) = driver.local_path(&path) {
-            super::geo::scan(&state, &tx, panel_id, panel_epoch, root, schema_entries).await;
+            super::geo::scan(&state, &tx, panel_id, panel_epoch, root, schema_entries, cursor_hint).await;
             return;
         }
     }

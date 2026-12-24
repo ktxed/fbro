@@ -11,6 +11,34 @@ use crate::ws::runtime::{
 
 pub(crate) async fn handle(name: &str, scope: &Value, args: &Value, ctx: &mut IntentContext<'_>) {
     match name {
+        "QueryGeoLocation" => {
+            let id = resolve_panel_id(scope, ctx.state).await;
+            let Some(request_id) = arg_str(args, "requestId").map(str::to_owned) else { return };
+            let target = {
+                let state = ctx.state.lock().await;
+                state.panels.get(&id).and_then(|panel| {
+                    let source = state.sources.get(&panel.source_id)?;
+                    let driver = state.drivers.get(&panel.source_id)?;
+                    if source.kind != "filesystem" || !source.mounted || source.shadow || !driver.is_local() {
+                        return None;
+                    }
+                    let name = super::tabs::geo_target(panel, args)?;
+                    Some((driver.clone(), panel.path.clone(), name))
+                })
+            };
+            let tx = ctx.tx.clone();
+            // A slow metadata read must not block subsequent menu or navigation intents.
+            tokio::task::spawn_blocking(move || {
+                let available = target.is_some_and(|(driver, path, name)| {
+                    driver.local_path(&path).is_some_and(|root| {
+                        crate::jobs::geo::has_location(&root.join(name))
+                    })
+                });
+                let _ = tx.blocking_send(ServerMessage::GeoLocationReady {
+                    timestamp: now(), request_id, available,
+                });
+            });
+        }
         "SetGeoLayout" | "SetGeoViewport" => {
             let id = resolve_panel_id(scope, ctx.state).await;
             crate::jobs::geo::update(ctx.state, ctx.tx, id, name, args).await;

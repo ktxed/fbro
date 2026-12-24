@@ -240,6 +240,20 @@ fn new_tab_origin(slot: &PanelSlot, args: &Value) -> Option<NewTabOrigin> {
     }
 }
 
+// Both the menu probe and tab launch resolve a current backend entry, never a client path.
+pub(super) fn geo_target(panel: &Panel, args: &Value) -> Option<String> {
+    if panel.tab_kind != TabKind::Listing
+        || panel.shadow_source.is_some()
+        || args.get("panelEpoch")?.as_u64()? != panel.panel_epoch
+    {
+        return None;
+    }
+    let index = usize::try_from(args.get("index")?.as_u64()?).ok()?;
+    let entry = panel.entries.get(index)?;
+    let name = super::arg_str(args, "focusName")?;
+    (entry.kind == "file" && entry.name == name).then(|| entry.name.clone())
+}
+
 async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
     let geo = args.get("source").and_then(Value::as_str) == Some("geo");
     let disk = args.get("source").and_then(Value::as_str) == Some("disk");
@@ -251,7 +265,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
     // not carry a safe filesystem context to duplicate, so they seed at Home.
     // An explicit `panelId` duplicates that tab instead of the active one and
     // never falls back to Home: a duplicate that is not a copy is a no-op.
-    let (new_panel, driver, sort, filter, show_hidden, version) = {
+    let (new_panel, driver, sort, filter, show_hidden, version, focus_name) = {
         let mut state_guard = ctx.state.lock().await;
 
         let Some(slot) = state_guard.slots.get(&slot_id).cloned() else {
@@ -279,6 +293,12 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
             return;
         }
 
+        let focus_name = if geo && args.get("focusName").is_some() {
+            let Some(name) = geo_target(&source, args) else { return };
+            Some(name)
+        } else {
+            None
+        };
         let mut source_paths = source.source_paths.clone();
         let (new_source_id, new_path, git) = if clone_active {
             (
@@ -380,7 +400,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
         // Move focus to the newly created tab.
         state_guard.focus = new_panel_id.clone();
 
-        (new_panel, driver, sort, filter, show_hidden, version)
+        (new_panel, driver, sort, filter, show_hidden, version, focus_name)
     };
 
     broadcast_slot_change(
@@ -402,7 +422,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
         version,
         ctx.tx.clone(),
         driver,
-        None,
+        focus_name,
         None,
         None,
         Arc::clone(ctx.state),
@@ -1034,10 +1054,30 @@ async fn switch_tab(args: &Value, ctx: &mut IntentContext<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use super::can_clone_active_tab;
+    use super::{blank_panel, can_clone_active_tab, geo_target};
     use crate::state::{PanelSlot, TabKind};
     use serde_json::json;
     use std::collections::HashMap;
+
+    #[test]
+    fn geo_menu_target_requires_the_same_file_and_epoch() {
+        let mut panel = blank_panel("left", "left", TabKind::Listing, "local", "/", None, false);
+        panel.entries.push(crate::ws::protocol::EntrySchema {
+            kind: "file".into(),
+            name: "photo.jpg".into(),
+            ..Default::default()
+        });
+        let args = json!({"panelEpoch": 0, "index": 0, "focusName": "photo.jpg"});
+        assert_eq!(geo_target(&panel, &args).as_deref(), Some("photo.jpg"));
+        panel.panel_epoch += 1;
+        assert!(geo_target(&panel, &args).is_none());
+        panel.panel_epoch = 0;
+        panel.entries[0].kind = "directory".into();
+        assert!(geo_target(&panel, &args).is_none());
+        panel.entries[0].kind = "file".into();
+        panel.entries[0].name = "other.jpg".into();
+        assert!(geo_target(&panel, &args).is_none());
+    }
 
     fn slots() -> HashMap<String, PanelSlot> {
         [("left", vec!["a", "b", "c", "d"], "b"), ("right", vec!["other"], "other")]

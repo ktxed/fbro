@@ -9,7 +9,7 @@ import {
 } from "@floating-ui/react";
 import {
   IconAppWindow, IconClipboardCopy, IconClipboardList, IconClipboardText, IconPencil,
-  IconFolderSearch, IconGitCompare, IconRobot, IconStack2, type Icon,
+  IconFolderSearch, IconGlobe, IconGitCompare, IconRobot, IconStack2, type Icon,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bindingMatches, executeTargetedCommand } from "../commands/interactive";
@@ -26,6 +26,7 @@ import type { WsClient } from "../ws/client";
 /** Items that are not registry commands, or whose palette icon doesn't fit. */
 const ITEM_ICONS: Partial<Record<string, Icon>> = {
   "platform.reveal": IconFolderSearch,
+  "panel.show-on-map": IconGlobe,
   "platform.open-with": IconAppWindow,
   "panel.pass-to-bro": IconRobot,
   "git.view-diff": IconGitCompare,
@@ -51,13 +52,32 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
   const copyToClipboard = useCopyToClipboard();
   const menuRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useFocusReturn(menu.panelId);
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [highlightedId, setHighlightedId] = useState<string>();
   const colorScheme = useColorScheme();
+
+  const panel = state.panels[menu.panelId];
+  const target = useMemo(() => panel ? resolveContextualTarget(panel, menu.absIndex) : null, [panel, menu.absIndex]);
+  const eligible = target?.primary.fullPath === menu.fullPath
+    && contextualOperationAvailable("panel.show-on-map", state, target);
+  const geoTarget = useMemo(() => eligible ? {
+    index: menu.absIndex, focusName: menu.name, panelEpoch: panel.panelEpoch,
+  } : null, [eligible, menu, panel?.panelEpoch]);
+  const [geoResult, setGeoResult] = useState<{ target: typeof geoTarget; available: boolean }>();
+  const hasLocation = geoTarget && geoResult?.target === geoTarget ? geoResult.available : undefined;
+  useEffect(() => {
+    if (!geoTarget) return;
+    const requestId = globalThis.crypto?.randomUUID?.() ?? `geo-${Date.now()}-${Math.random()}`;
+    const unsubscribe = client.subscribeMessages(message => {
+      if (message.type === "GeoLocationReady" && message.requestId === requestId) {
+        setGeoResult({ target: geoTarget, available: message.available });
+      }
+    });
+    client.sendIntent("QueryGeoLocation", menu.panelId, { requestId, ...geoTarget });
+    return unsubscribe;
+  }, [client, geoTarget, menu.panelId]);
 
   const items = useMemo(
     () => {
-      const panel = state.panels[menu.panelId];
-      const target = panel ? resolveContextualTarget(panel, menu.absIndex) : null;
       if (!target || target.primary.fullPath !== menu.fullPath || target.primary.kind !== menu.kind) return [];
       const can = (id: Parameters<typeof contextualOperationAvailable>[0]) => contextualOperationAvailable(id, state, target);
       return buildContextMenuItems(
@@ -68,6 +88,7 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
         {
           isShadow: menu.isShadow,
           canPlatform: can("platform.reveal"),
+          canShowOnMap: hasLocation,
           canOpenWith: can("platform.open-with"),
           canPassToBro: can("panel.pass-to-bro"),
           canCompare: can("file.compare"),
@@ -89,8 +110,10 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
         },
       );
     },
-    [menu.absIndex, menu.fullPath, menu.kind, menu.name, menu.isShadow, menu.panelId, state.commands, state.panels, state.sources],
+    [menu, target, panel, hasLocation, state.commands, state.panels, state.sources],
   );
+  // The late GPS reply must not change which operation Enter activates.
+  const highlightedIndex = Math.max(0, items.findIndex(item => item.id === highlightedId));
   const selectableItems = items.filter((item) => item.kind !== "separator");
 
   const close = () => dispatch({ type: "CLOSE_CONTEXT_MENU" });
@@ -135,9 +158,7 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
     refs.setReference(virtualReference);
   }, [refs, virtualReference]);
 
-  useEffect(() => {
-    setHighlightedIndex(items.findIndex((item) => item.kind !== "separator"));
-  }, [items]);
+  useEffect(() => { setHighlightedId(undefined); }, [menu]);
 
   const setMenuRef = useCallback((node: HTMLDivElement | null) => {
     refs.setFloating(node);
@@ -196,6 +217,13 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
       }
       const noun = item.id === "clipboard.paths" ? "full path" : "name";
       copyToClipboard(item.clipboardText, target.count === 1 ? noun : `${target.count} ${noun}s`);
+      return;
+    }
+
+    if (item.kind === "showOnMap" && geoTarget && hasLocation) {
+      client.sendIntent("panel.tab.new", undefined, {
+        slotId: panel.slotId, panelId: menu.panelId, source: "geo", ...geoTarget,
+      });
       return;
     }
 
@@ -292,8 +320,7 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
   const moveHighlight = (delta: number) => {
     const current = selectableItems.findIndex((item) => item.id === items[highlightedIndex]?.id);
     const nextSelectable = selectableItems[(current + delta + selectableItems.length) % selectableItems.length];
-    const nextIndex = items.findIndex((item) => item.id === nextSelectable.id);
-    if (nextIndex >= 0) setHighlightedIndex(nextIndex);
+    if (nextSelectable) setHighlightedId(nextSelectable.id);
   };
 
   const handleMenuKeyDown = (event: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "altKey" | "metaKey" | "preventDefault">) => {
@@ -359,6 +386,7 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
           className="context-menu"
           ref={setMenuRef}
           role="menu"
+          data-geo-available={hasLocation}
           tabIndex={-1}
           style={floatingStyles}
           onMouseDown={(e) => e.stopPropagation()}
@@ -375,7 +403,7 @@ export function ContextMenu({ client, menu }: ContextMenuProps) {
                 data-command-id={item.kind === "command" && item.commandId ? item.commandId : undefined}
                 data-contextual-operation={item.id}
                 role="menuitem"
-                onMouseEnter={() => setHighlightedIndex(index)}
+                onMouseEnter={() => setHighlightedId(item.id)}
                 onClick={() => { void runItem(index); }}
               >
                 <span className="context-menu__label">

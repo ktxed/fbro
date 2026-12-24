@@ -631,6 +631,10 @@ slot remains usable. The tab starts with a thumbnail grid and remembers its
 own layout until closed. A single toggle switches between compact rows with
 standard file icons and the thumbnail grid. It restores as a regular listing.
 
+Show on Map opens the same sibling tab from a local file’s context menu.
+It centers the first viewport at maximum zoom and focuses the named file.
+If its coordinates disappear during the scan, the map fits all matches.
+
 The backend projects the filtered, nonrecursive media index into the visible
 map rectangle. Only files in that projection are listing entries. Selection
 and cursor follow file identity within the new projection. The normal listing

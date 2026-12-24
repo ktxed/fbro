@@ -4,6 +4,7 @@ import { isGlobalSelectionSourceId, isSearchSourceId } from "./utils/sourceId";
 import type { FileOpFile, PanelState, VFSEntry } from "./ws/types";
 
 export type ContextualOperationId =
+  | "panel.show-on-map"
   | "platform.reveal"
   | "platform.open-with"
   | "panel.browse-archive"
@@ -47,6 +48,7 @@ export interface ContextualTarget {
 }
 
 export const OPERATION_CARDINALITY: Record<ContextualOperationId, OperationCardinality> = {
+  "panel.show-on-map": { min: 1, max: 1 },
   "platform.reveal": { min: 1, max: 1 },
   "platform.open-with": { min: 1, max: 1 },
   "panel.browse-archive": { min: 1, max: 1 },
@@ -173,6 +175,9 @@ export function contextualOperationAvailable(
     && source.mounted;
 
   switch (operationId) {
+    case "panel.show-on-map":
+      return isLocalFilesystem && panel.tabKind === "listing" && panel.viewMode !== "geo"
+        && target.primary.kind === "file";
     case "platform.reveal":
       return isLocalFilesystem;
     case "platform.open-with":

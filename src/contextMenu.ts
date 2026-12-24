@@ -6,7 +6,7 @@ export type ContextMenuItem =
   | { id: string; kind: "separator" }
   | {
       id: string;
-      kind: "command" | "clipboard" | "platform" | "openWith" | "bro" | "globalSelection" | "gitDiff";
+      kind: "command" | "clipboard" | "platform" | "openWith" | "bro" | "globalSelection" | "gitDiff" | "showOnMap";
       label: string;
       shortcut?: string;
       commandId?: string;
@@ -17,6 +17,7 @@ export type ContextMenuItem =
 export interface ContextMenuOptions {
   isShadow?: boolean;
   canPlatform?: boolean;
+  canShowOnMap?: boolean;
   canOpenWith?: boolean;
   canPassToBro?: boolean;
   canCompare?: boolean;
@@ -104,6 +105,7 @@ export function buildContextMenuItems(
 
   return [
     ...(options.canPlatform ? [platformItem()] : []),
+    ...(options.canShowOnMap ? [{ id: "panel.show-on-map", kind: "showOnMap", label: "Show on Map" } as const] : []),
     ...(options.canEditBuiltin ? [commandItem("file.edit_builtin", "Edit in Editor Tab", commands)] : []),
     ...(compareItem ? [compareItem] : []),
     ...(gitDiffItem ? [gitDiffItem] : []),

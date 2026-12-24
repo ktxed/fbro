@@ -245,6 +245,7 @@ export interface PanelState {
   geoLayout?: "list" | "grid";
   geoBounds?: number[] | null;
   geoScan?: number;
+  geoFocus?: [string, [number, number]] | null;
   geoCount?: number;
   geoGroups?: [number, string, [number, number]][][];
   diskEntries?: VFSEntry[];
@@ -1625,6 +1626,7 @@ export type BEMessage =
   | ColorSchemeFailedMessage
   | OpenOsNotificationSettingsFailedMessage
   | CacheStatusReadyMessage
+  | { type: "GeoLocationReady"; timestamp: number; requestId: string; available: boolean }
   | ThumbnailQueueReadyMessage
   | TerminalSessionOpenedMessage
   | TerminalClosedMessage

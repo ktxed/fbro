@@ -72,10 +72,12 @@ fn read(path: &Path) -> Option<Option<Point>> {
     )
 }
 
-fn lookup(db: Option<&Connection>, path: &Path) -> Option<Point> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !matches!(
-        ext.as_str(),
+fn supports_metadata(path: &Path) -> bool {
+    let Some(ext) = path.extension().and_then(|ext| ext.to_str()) else {
+        return false;
+    };
+    matches!(
+        ext.to_ascii_lowercase().as_str(),
         "jpg"
             | "jpeg"
             | "heic"
@@ -94,9 +96,17 @@ fn lookup(db: Option<&Connection>, path: &Path) -> Option<Point> {
             | "raf"
             | "iiq"
             | "dng"
-    ) {
+    )
+}
+
+fn lookup(db: Option<&Connection>, path: &Path) -> Option<Point> {
+    if !supports_metadata(path) {
         return None;
     }
+    lookup_media(db, path)
+}
+
+fn lookup_media(db: Option<&Connection>, path: &Path) -> Option<Point> {
     let meta = path.metadata().ok()?;
     if !meta.is_file() {
         return None;
@@ -132,6 +142,10 @@ fn lookup(db: Option<&Connection>, path: &Path) -> Option<Point> {
     point
 }
 
+pub fn has_location(path: &Path) -> bool {
+    supports_metadata(path) && lookup_media(cache().as_ref(), path).is_some()
+}
+
 pub fn warm(path: &str) {
     thread_local! {static DB:Option<Connection>=cache();}
     DB.with(|db| {
@@ -159,11 +173,13 @@ pub async fn scan(
     epoch: u64,
     root: PathBuf,
     entries: Vec<EntrySchema>,
+    cursor_hint: Option<String>,
 ) {
     // Dropping the scan future disconnects the worker at the next file boundary.
     let (done, rx) = tokio::sync::oneshot::channel();
     tokio::task::spawn_blocking(move || {
         let db = cache();
+        let mut focus = None;
         let mut items = vec![];
         let mut bounds: Option<[f64; 4]> = None;
         for entry in entries {
@@ -176,12 +192,15 @@ pub async fn scan(
             if let Some([x, y]) = lookup(db.as_ref(), &root.join(&entry.name)).map(project) {
                 let b = bounds.get_or_insert([x, y, x, y]);
                 *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+                if cursor_hint.as_ref() == Some(&entry.name) {
+                    focus = Some((entry.name.clone(), [x, y]));
+                }
                 items.push((entry, [x, y]));
             }
         }
-        let _ = done.send((Arc::new(items), bounds));
+        let _ = done.send((Arc::new(items), bounds, focus));
     });
-    let Ok((items, bounds)) = rx.await else {
+    let Ok((items, bounds, focus)) = rx.await else {
         return;
     };
     let (version, layout) = {
@@ -203,7 +222,7 @@ pub async fn scan(
         tx,
         id.clone(),
         version,
-        json!({"geoBounds":bounds,"geoLayout":layout,"panelEpoch":epoch,"geoScan":version}),
+        json!({"geoBounds":bounds,"geoLayout":layout,"panelEpoch":epoch,"geoScan":version,"geoFocus":focus}),
     )
     .await;
     if bounds.is_none() {

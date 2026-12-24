@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { goToPanelPath, pressPanelKey, pressWindowKey } from "../browser.mjs";
+import { clickEntry, goToPanelPath, longRightClickEntry, openPanelContextMenu, pressPanelKey, pressWindowKey } from "../browser.mjs";
 import { artifactsDir, backendPath, hostPath } from "../config.mjs";
 import { waitFor } from "../wait.mjs";
 
@@ -23,6 +23,44 @@ export async function runGeoGridFlow(browser, observer) {
   const online = process.env.FBRO_E2E_GEO_ONLINE === "1";
   style(online ? "" : "off");
   try {
+    const showOnMap = '[data-contextual-operation="panel.show-on-map"]';
+    for (const name of ["null-island.mov", "bad.jpg"]) {
+      await clickEntry(browser, "left", name);
+      await openPanelContextMenu(browser, "left");
+      await browser.$('.context-menu[data-geo-available="false"]').waitForExist();
+      if (await browser.$(showOnMap).isExisting()) throw new Error(`Unexpected Show on Map for ${name}`);
+      await browser.keys("Escape");
+    }
+    // Two photos share a location. The video is at a separate location.
+    for (const name of ["b.jpg", "nearby.mov"]) {
+      if (name === "b.jpg") {
+        await clickEntry(browser, "left", name);
+        await openPanelContextMenu(browser, "left");
+        await browser.$(showOnMap + " svg").waitForDisplayed();
+        await browser.keys("ArrowDown");
+        await browser.$(showOnMap + ".context-menu__item--active").waitForExist();
+        await browser.keys("Enter");
+      } else {
+        await longRightClickEntry(browser, "left", name);
+        await browser.$(showOnMap).waitForDisplayed();
+        await browser.$(showOnMap).click();
+      }
+      await waitFor(() => browser.execute(name => {
+        const pin = document.querySelector('.geo-pin[data-current="true"]');
+        const map = document.querySelector(".geo-base");
+        return pin && map.dataset.zoom === "20"
+          && Math.abs(parseFloat(pin.style.left) - map.clientWidth / 2) < 1
+          && Math.abs(parseFloat(pin.style.top) - map.clientHeight / 2) < 1
+          && pin.querySelector(".geo-photo")?.title === name
+          && document.querySelector(".geo-list .panel__card--cursor")?.dataset.entryName === name;
+      }, name), { label: `Show on Map centers and focuses ${name}` });
+      const menuTab = await browser.execute(() => document.querySelector(".geo-map").closest(".panel").dataset.panelId);
+      await pressPanelKey(browser, menuTab, "w", { ctrl: true });
+      await browser.$(".geo-map").waitForExist({ reverse: true });
+      await waitFor(() => browser.execute(() => document.activeElement.closest(".panel")?.dataset.panelId === "left"),
+        { label: "Show on Map restores the source panel on close" });
+    }
+
     await pressWindowKey(browser, "p", { ctrl: true, shift: true });
     await browser.$('[data-modal-id="command-palette"] input').waitForExist();
     await browser.keys("geo grid".split(""));

@@ -141,7 +141,18 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
   }
   useEffect(() => {
     if (!geoBounds) return;
-    if (!fitted.current) { fit(geoBounds, 0); fitted.current = true; }
+    if (!fitted.current) {
+      if (panel.geoFocus) {
+        const [name, point] = panel.geoFocus;
+        const view = map.current!.getView();
+        pending.current = name;
+        view.setCenter(point);
+        view.setZoom(view.getMaxZoom());
+      } else {
+        fit(geoBounds, 0);
+      }
+      fitted.current = true;
+    }
     report();
   }, [panel.geoScan, geoBounds, only]);
   useEffect(() => { setOnly(undefined); }, [panelEpoch]);

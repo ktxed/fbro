@@ -615,9 +615,13 @@ handles these keys below transient overlays and modal layers.
 
 ## Geo Grid
 
-The palette command `panel.geo_grid` opens a sibling tab. While the listing
-owns input, Toggle Grid View changes the lower layout. Grid arrows use the
-measured column count. Open Filter and View keep their registry bindings.
+The palette command `panel.geo_grid` opens a sibling tab. The file context
+menu also offers Show on Map for a single geotagged local file. A metadata
+reply preserves the highlighted menu action as the new item appears.
+
+While the listing owns input, Toggle Grid View changes the lower layout.
+Grid arrows use the measured column count. Open Filter and View keep
+their registry bindings.
 
 Enter centers the cursor file at approximately 5 km radius. Shift+Enter
 fits its cluster or isolates a group that cannot split further. Plus and

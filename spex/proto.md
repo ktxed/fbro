@@ -1291,7 +1291,18 @@ These preferences are excluded from the command journal.
 
 ## Geo Grid
 
-`panel.tab.new` accepts `source: "geo"` on local listings. A geo panel uses
+The panel-scoped `QueryGeoLocation` takes `requestId`, `panelEpoch`, absolute
+`index` and `focusName`. The backend checks the current local file and replies
+with `GeoLocationReady { timestamp, requestId, available }`. Missing or invalid
+metadata and stale targets return false. No coordinates are sent to the menu.
+
+`panel.tab.new` accepts `source: "geo"` on local listings. To open on one
+file, include the same `panelEpoch`, `index` and `focusName`. The backend
+revalidates the target and the scan patch includes `geoFocus`, either
+`[filename, [x, y]]` in Web Mercator or null. The first viewport uses
+that file as its focus when available.
+
+A geo panel uses
 `viewMode: "geo"`, `geoLayout: "grid" | "list"` and nullable `geoBounds`
 in Web Mercator meters. A completed metadata scan publishes `geoScan` and
 bounds. The visible map then reports its extent.
