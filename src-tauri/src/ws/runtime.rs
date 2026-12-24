@@ -149,6 +149,7 @@ pub(crate) fn build_state_snapshot(
                     show_button_bar: state.settings.general.show_button_bar,
                     panel_min_width_percent: state.settings.general.panel_min_width_percent,
                     panel_size_cache_seconds: state.settings.general.panel_size_cache_seconds,
+                    geo_map_style: state.settings.general.geo_map_style.clone(),
                     disk_explorer_cache_minutes: state.settings.general.disk_explorer_cache_minutes,
                     os_notifications_enabled: state.settings.general.os_notifications_enabled,
                     remote_retire_idle_seconds: state.settings.general.remote_retire_idle_seconds,
@@ -683,7 +684,7 @@ async fn navigate_to_if_current(
         // Auto-fall-back: if grid is active but new source doesn't support
         // thumbnails, drop back to list mode.
         if let Some(panel) = state_guard.panels.get_mut(panel_id) {
-            if (panel.view_mode == crate::state::PanelViewMode::Disk && !driver.is_local())
+            if (matches!(panel.view_mode, crate::state::PanelViewMode::Disk | crate::state::PanelViewMode::Geo) && !driver.is_local())
                 || (panel.view_mode == crate::state::PanelViewMode::Grid && !supports_thumbs)
             {
                 panel.view_mode = crate::state::PanelViewMode::List;
@@ -874,7 +875,7 @@ pub(crate) async fn rescan_panel(
             .unwrap_or(current_sort);
         let supports_thumbs = driver.supports_thumbnails();
         if let Some(panel) = state_guard.panels.get_mut(panel_id) {
-            if (panel.view_mode == crate::state::PanelViewMode::Disk && !driver.is_local())
+            if (matches!(panel.view_mode, crate::state::PanelViewMode::Disk | crate::state::PanelViewMode::Geo) && !driver.is_local())
                 || (panel.view_mode == crate::state::PanelViewMode::Grid && !supports_thumbs)
             {
                 panel.view_mode = crate::state::PanelViewMode::List;
@@ -2140,6 +2141,8 @@ fn build_panel_snapshot(panel: &Panel, supports_thumbnails: bool) -> PanelSnapsh
         filter: panel.filter.clone(),
         filter_mode_active: panel.filter_mode_active,
         show_hidden: panel.show_hidden,
+        geo_layout: panel.geo.layout().into(),
+        geo_bounds: panel.geo.bounds,
         view_mode: panel.view_mode.as_str().to_string(),
         supports_thumbnails,
         cursor: panel.cursor,

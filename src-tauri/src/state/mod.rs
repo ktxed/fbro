@@ -373,6 +373,7 @@ pub enum PanelViewMode {
     List,
     Grid,
     Disk,
+    Geo,
 }
 
 impl PanelViewMode {
@@ -380,6 +381,7 @@ impl PanelViewMode {
         match self {
             PanelViewMode::List => "list",
             PanelViewMode::Grid => "grid",
+            PanelViewMode::Geo => "geo",
             PanelViewMode::Disk => "disk",
         }
     }
@@ -513,6 +515,7 @@ pub struct Panel {
     pub filter: Option<FilterSpec>,
     pub filter_mode_active: bool,
     pub show_hidden: bool,
+    pub geo: crate::jobs::geo::Geo,
     pub view_mode: PanelViewMode,
     pub cursor: usize,
     pub selection: Vec<usize>,
@@ -918,6 +921,7 @@ impl AppState {
             filter: None,
             filter_mode_active: false,
             show_hidden: show_hidden_default,
+            geo: Default::default(),
             view_mode: view_for("left"),
             cursor: 0,
             selection: vec![],
@@ -950,6 +954,7 @@ impl AppState {
             filter: None,
             filter_mode_active: false,
             show_hidden: show_hidden_default,
+            geo: Default::default(),
             view_mode: view_for("right"),
             cursor: 0,
             selection: vec![],
@@ -1509,6 +1514,7 @@ pub fn restore_tabs_from_session(
                 filter: None,
                 filter_mode_active: false,
                 show_hidden: show_hidden_default,
+                geo: Default::default(),
                 view_mode: PanelViewMode::List,
                 cursor: 0,
                 selection: vec![],
@@ -1584,7 +1590,7 @@ pub fn collect_visible_thumb_paths(state: &AppState) -> std::collections::HashSe
         else {
             continue;
         };
-        if panel.view_mode != PanelViewMode::Grid
+        if !matches!(panel.view_mode, PanelViewMode::Grid | PanelViewMode::Geo)
             || panel.tab_kind != TabKind::Listing
             || panel.terminal_session.is_some()
         {

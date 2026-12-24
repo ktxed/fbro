@@ -51,6 +51,8 @@
     "heic-to": "1.6.5",
     "heic2any": "0.0.4",
     "mermaid": "^12.4.1",
+    "ol": "^10.11.0",
+    "ol-mapbox-style": "^13.11.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.0",
     "react-colorful": "^5.8.1",

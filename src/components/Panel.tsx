@@ -1,4 +1,7 @@
 import { isMac, modKey } from "../utils/platform";
+import { lazy, Suspense } from "react";
+import type { GeoNavigation } from "./GeoMap";
+const GeoMap = lazy(() => import("./GeoMap"));
 import { DiskMap, type MapNavigation } from "./DiskMap";
 import { publishNotification } from "../notifications/service";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
@@ -274,7 +277,7 @@ function computeGridMetrics(listEl: HTMLElement | null) {
   //               + size (~13px) + date (~13px) on separate lines
   //               + 4px card padding × 2 + a few px slack
   // Total non-thumb chrome ≈ 52 px.
-  const cardHeight = Math.round(cardWidth * 0.75) + 52;
+  const cardHeight = listEl.classList.contains("geo-list") ? 56 : Math.round(cardWidth * 0.75) + 52;
   const pageRows = Math.max(1, Math.floor(listEl.clientHeight / (cardHeight + GRID_GAP)));
   return { cols, cardWidth, cardHeight, pageRows };
 }
@@ -1086,7 +1089,9 @@ export function Panel({
     (suggestion ?? focusDivRef.current)?.focus({ preventScroll: true });
   }, []);
   const windowStart = panel.windowStart ?? 0;
-  const isGrid = panel.viewMode === "grid" && panel.supportsThumbnails;
+  const geo = panel.viewMode === "geo";
+  const geoNavigation = useRef<GeoNavigation>(null);
+  const isGrid = (panel.viewMode === "grid" || (geo && panel.geoLayout !== "list")) && panel.supportsThumbnails;
   const gitHeaderState = panel.git ? (panel.git.clean ? "ready" : "warning") : null;
   const selectionSet = useMemo(() => new Set(panel.selection), [panel.selection]);
 
@@ -1244,7 +1249,7 @@ export function Panel({
   // cursor moves, the panel loses focus, or the panel leaves grid mode.
   // Expanded grid card: clicking a clipped card renders a wider clone with
   // full metadata. Cursor movement, focus loss, and leaving grid mode hide it.
-  const isGridView = panel.viewMode === "grid" && panel.supportsThumbnails;
+  const isGridView = isGrid;
   useEffect(() => {
     if (!isGridView || !isFocused) {
       setTooltipCard(null);
@@ -1479,7 +1484,7 @@ export function Panel({
   const appliedViewportAnchorRef = useRef(panel.viewportAnchor?.version ?? 0);
   const cursorViewportOffsetRef = useRef<number | null>(null);
   const viewportAnchorReserveRef = useRef(0);
-  const isGridMode = panel.viewMode === "grid" && panel.supportsThumbnails;
+  const isGridMode = isGrid;
   const captureCursorViewportOffset = useCallback(() => {
     const list = listRef.current;
     const row = list?.querySelector<HTMLElement>(`[data-abs-index="${panel.cursor}"]`);
@@ -1528,7 +1533,7 @@ export function Panel({
     // New listing data needs a geometry report without scrolling back to the
     // cursor when only the buffered render slice changes length.
     if (isGridMode) handleScroll();
-  }, [panel.panelEpoch, panel.entries.length, isGridMode, handleScroll]);
+  }, [panel.panelEpoch, panel.entries.length, panel.geoGroups, isGridMode, handleScroll]);
   const handleListScroll = useCallback(() => {
     captureCursorViewportOffset();
     handleScroll();
@@ -1597,7 +1602,7 @@ export function Panel({
     const list = listRef.current;
     if (!list) return;
 
-    const isGridView = panel.viewMode === "grid" && panel.supportsThumbnails;
+    const isGridView = isGrid;
 
     if (isGridView) {
       // Cards are absolute-positioned at row*(cardH+gap), so we can scroll
@@ -1641,7 +1646,7 @@ export function Panel({
         list.scrollTop = rowBottom - list.clientHeight;
       }
     }
-  }, [panel.cursor, panel.viewMode, panel.supportsThumbnails, gridMetrics, isWindowed, handleScroll]);
+  }, [panel.cursor, panel.viewMode, panel.geoLayout, panel.supportsThumbnails, gridMetrics, isWindowed, handleScroll]);
 
 
   const openContextMenuForEntry = useCallback((
@@ -1788,6 +1793,20 @@ export function Panel({
       return;
     }
     const unmodified = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const panMap = e.altKey && e.shiftKey && e.key.startsWith("Arrow");
+    if (geo && e.target === focusDivRef.current && !e.ctrlKey && !e.metaKey && (!e.altKey || panMap)) {
+      if (e.key === "Escape" && panel.filter) {
+        closeFilterMode({ clear: true });
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (geoNavigation.current?.key(e.key, e.shiftKey, panMap)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
     if (disk && e.target === focusDivRef.current) {
       if (unmodified && e.key.startsWith("Arrow")) {
         e.preventDefault();
@@ -1861,7 +1880,7 @@ export function Panel({
         return;
       }
     }
-    const command = findMatchingCommand(appState.commands, PANEL_SHORTCUT_COMMAND_IDS, e.nativeEvent, panel.viewMode);
+    const command = findMatchingCommand(appState.commands, PANEL_SHORTCUT_COMMAND_IDS, e.nativeEvent, isGrid ? "grid" : panel.viewMode);
     if (command) {
       e.preventDefault();
       e.stopPropagation();
@@ -1949,7 +1968,7 @@ export function Panel({
       return;
     }
 
-    const matchingPanelCommand = findMatchingCommand(appState.commands, PANEL_SHORTCUT_COMMAND_IDS, e.nativeEvent, panel.viewMode);
+    const matchingPanelCommand = findMatchingCommand(appState.commands, PANEL_SHORTCUT_COMMAND_IDS, e.nativeEvent, isGrid ? "grid" : panel.viewMode);
     if (matchingPanelCommand) {
       // Listing navigation leaves the editor. Opening a temporary surface
       // keeps the input as its opener so it can hand focus back on close.
@@ -2805,7 +2824,15 @@ export function Panel({
 
       <VolumeHeader sources={sources} panel={panel} client={client} onNavigateToSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("NavigateToSource", panelId, { sourceId }); }} onMountSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("MountSource", panelId, { sourceId }); }} />
 
-      {disk ? <DiskMap
+      {geo ? <Suspense fallback={<div className="geo-map">Loading map…</div>}>
+        <GeoMap key={panelId + panel.path} panel={panel} client={client} navigation={geoNavigation}
+          thumb={name => thumbUrlFor({ name, kind: "file" }, 128)}
+          focus={() => {
+            if (!isFocused) client.sendIntent("SwitchFocus", undefined, { to: panelId });
+            focusDivRef.current?.focus();
+          }}
+          close={() => executeCommand("panel.tab.close", { state: appState, dispatch, client, panelId, panel })} />
+      </Suspense> : disk ? <DiskMap
         goToKey={goToKey}
         closeKey={formatPrimaryBinding(appState.commands["panel.tab.close"])}
         onClose={() => executeCommand("panel.tab.close", { state: appState, dispatch, client, panelId, panel })}
@@ -2836,8 +2863,10 @@ export function Panel({
         />
       )}
 
-      <div className={`panel__list${isGrid ? " panel__list--grid" : ""}`} ref={listRef} onScroll={handleListScroll} onMouseDown={(e) => { if (e.target === e.currentTarget) focusDivRef.current?.focus(); }} style={modalActive ? { overflow: "hidden" } : undefined}>
-        {showEmptyFolder ? (
+      <div className={`panel__list${geo ? " geo-list" : ""}${isGrid ? " panel__list--grid" : ""}`} ref={listRef} onScroll={handleListScroll} onMouseDown={(e) => { if (e.target === e.currentTarget) focusDivRef.current?.focus(); }} style={modalActive ? { overflow: "hidden" } : undefined}>
+        {geo && showEmptyFolder ? <div className="panel__empty" role="status">
+          {panel.geoCount ? "No media in view" : panel.filter ? "No matching geotagged media" : "No geotagged media in this folder"}
+        </div> : showEmptyFolder ? (
           <div className="panel__empty" data-testid="panel-empty-folder">
             <p role="status">{panel.filter ? "No matching items." : `🙄 ${panel.showHidden ? "This folder is empty." : "This folder has no visible items."} Someone should probably do something about that.`}</p>
             {emptyActions.length > 0 && (

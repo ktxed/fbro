@@ -1240,6 +1240,7 @@ async fn create_right_listing_tab(
             PanelViewMode::List
         };
         let panel = Panel {
+            geo: Default::default(),
             panel_id: panel_id.clone(),
             slot_id: slot_id.to_string(),
             tab_kind: TabKind::Listing,

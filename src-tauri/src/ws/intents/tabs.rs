@@ -241,6 +241,7 @@ fn new_tab_origin(slot: &PanelSlot, args: &Value) -> Option<NewTabOrigin> {
 }
 
 async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
+    let geo = args.get("source").and_then(Value::as_str) == Some("geo");
     let disk = args.get("source").and_then(Value::as_str) == Some("disk");
     let slot_id = match args.get("slotId").and_then(Value::as_str) {
         Some(s) => s.to_string(),
@@ -274,7 +275,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
             active_driver.map(|item| item.is_local()).unwrap_or(false),
         );
 
-        if (disk || origin.duplicate) && !clone_active {
+        if (disk || geo || origin.duplicate) && !clone_active {
             return;
         }
 
@@ -313,6 +314,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
             filter: None,
             filter_mode_active: false,
             show_hidden: source.show_hidden,
+            geo: Default::default(),
             view_mode: source.view_mode,
             cursor: 0,
             selection: vec![],
@@ -341,7 +343,9 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
 
         // Adjust view if the cloned source doesn't support thumbnails.
         let mut new_panel = new_panel;
-        if disk {
+        if geo {
+            new_panel.view_mode = PanelViewMode::Geo;
+        } else if disk {
             new_panel.view_mode = PanelViewMode::Disk;
             new_panel.show_hidden = true;
             new_panel.sort.by = "size".into();
@@ -350,7 +354,7 @@ async fn new_tab(args: &Value, ctx: &mut IntentContext<'_>) {
                 new_panel.path = format!("{}/{}", source.path.trim_end_matches('/'), name);
                 new_panel.git = None;
             }
-        } else if !supports_thumbs || source.view_mode == PanelViewMode::Disk {
+        } else if !supports_thumbs || matches!(source.view_mode, PanelViewMode::Disk | PanelViewMode::Geo) {
             new_panel.view_mode = PanelViewMode::List;
         }
 
@@ -598,6 +602,7 @@ async fn promote_terminal(args: &Value, ctx: &mut IntentContext<'_>) {
             filter: None,
             filter_mode_active: false,
             show_hidden: source.show_hidden,
+            geo: Default::default(),
             view_mode: PanelViewMode::List,
             cursor: 0,
             selection: vec![],
@@ -848,6 +853,7 @@ pub(super) fn blank_panel(
         filter: None,
         filter_mode_active: false,
         show_hidden: template.map(|p| p.show_hidden).unwrap_or(show_hidden_default),
+        geo: Default::default(),
         view_mode: PanelViewMode::List,
         cursor: 0,
         selection: vec![],

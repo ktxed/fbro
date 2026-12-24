@@ -45,6 +45,7 @@ import { runPanelResizeFlow } from "./cases/panel-resize.mjs";
 import { runColorSchemeFlow } from "./cases/color-scheme.mjs";
 import { runColorSchemeEditorFlow } from "./cases/color-scheme-editor.mjs";
 import { runTabsFlow } from "./cases/tabs.mjs";
+import { runGeoGridFlow } from "./cases/geo-grid.mjs";
 import { runDiskSpaceFlow } from "./cases/disk-space.mjs";
 import { runTabListFlow } from "./cases/tab-list.mjs";
 import { runQuickEditFlow } from "./cases/quick-edit.mjs";
@@ -100,6 +101,11 @@ async function main() {
 
     if (process.env.FBRO_E2E_EDITOR_ONLY === "1") {
       await runEditorTabFlow(browserA, observerA);
+      return;
+    }
+
+    if (process.env.FBRO_E2E_GEO_ONLY === "1") {
+      await runGeoGridFlow(browserA, observerA);
       return;
     }
 
@@ -230,6 +236,7 @@ async function main() {
     await runFileOpErrorsFlow(browserA, observerA);
     await runTabsFlow(browserA, observerA);
     await runDiskSpaceFlow(browserA, observerA);
+    await runGeoGridFlow(browserA, observerA);
     await runTabListFlow(browserA, observerA);
     await runDiffFlow(browserA, observerA);
     await runViewerFlow(browserA, observerA);

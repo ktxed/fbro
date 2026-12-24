@@ -1,0 +1,73 @@
+import fs from "node:fs";
+import path from "node:path";
+import { goToPanelPath, pressPanelKey, pressWindowKey } from "../browser.mjs";
+import { artifactsDir, backendPath, hostPath } from "../config.mjs";
+import { waitFor } from "../wait.mjs";
+
+export async function runGeoGridFlow(browser, observer) {
+  const root = backendPath("a", "src", "geo-grid");
+  fs.mkdirSync(hostPath(root + "/nested"), { recursive: true });
+  const photo = new URL("../fixtures/geo.jpg", import.meta.url);
+  for (const name of ["a.jpg", "b.jpg", "nested/c.jpg"]) fs.copyFileSync(photo, hostPath(root + "/" + name));
+  fs.writeFileSync(hostPath(root + "/bad.jpg"), "invalid");
+  const video = fs.readFileSync(new URL("../fixtures/geo.mov", import.meta.url));
+  video.write("+00.0000+000.0000/", video.indexOf("+45.9833+009.2500/"), "ascii");
+  fs.writeFileSync(hostPath(root + "/null-island.mov"), video);
+  await goToPanelPath(browser, observer, "left", root);
+  const old = observer.state.settings.general.geoMapStyle ?? "";
+  const style = value => observer.sendIntent("SetGeneralOption", undefined, { key: "geoMapStyle", value });
+  const online = process.env.FBRO_E2E_GEO_ONLINE === "1";
+  style(online ? "" : "off");
+  try {
+    await pressWindowKey(browser, "p", { ctrl: true, shift: true });
+    await browser.$('[data-modal-id="command-palette"] input').waitForExist();
+    await browser.keys("geo grid".split(""));
+    await browser.keys("Enter");
+    await browser.$(".geo-map").waitForExist();
+    const id = await browser.execute(() => document.querySelector(".geo-map").closest(".panel").dataset.panelId);
+    await waitFor(() => browser.execute(() =>
+      document.querySelector(".geo-badge")?.textContent === "2"
+      && document.querySelector(".geo-map .disk-caption span")?.textContent === "In view 2 / 2"),
+      { label: "Only two geotagged files, excluding the Null Island video" });
+    await browser.$(".geo-photo .panel__thumb-img--loaded").waitForExist();
+    if (online) {
+      await waitFor(() => browser.execute(() => {
+        const canvas = document.querySelector(".geo-base canvas");
+        if (!canvas) return false;
+        const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        return new Set(pixels).size > 12;
+      }), { label: "OpenFreeMap paints the sample location" });
+    }
+    await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "geo-grid.png"));
+    await browser.$(".geo-badge").click();
+    await waitFor(() => browser.execute(() => document.querySelector(".geo-map .disk-caption")?.textContent.includes("At pin")),
+      { label: "Same-coordinate cluster is isolated" });
+    await browser.$(".geo-list .panel__card--cursor").waitForExist();
+    await pressPanelKey(browser, id, "Escape");
+    await pressPanelKey(browser, id, "g");
+    await browser.$(".geo-list .panel__row--cursor .panel__col-icon").waitForExist();
+    await browser.$(".geo-list .panel__row .panel__thumb").waitForExist({ reverse: true });
+    await waitFor(() => browser.execute(() => {
+      const buttons = [...document.querySelectorAll(".geo-map .disk-caption button")];
+      return buttons.length === 4 && buttons.every(b => b.title && b.getAttribute("aria-label")
+        && b.querySelector("svg") && !b.textContent.trim());
+    }), { label: "Four labeled icon buttons including a single layout toggle" });
+    await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "geo-rows.png"));
+    await pressPanelKey(browser, id, "ArrowDown");
+    await browser.$('[data-testid="geo-layout-toggle"][aria-label="Switch to thumbnail grid"]').click();
+    await browser.$('.geo-list .panel__card--cursor[data-entry-name="b.jpg"]').waitForExist();
+
+    await browser.$('[data-testid="geo-layout-toggle"][aria-label="Switch to compact rows"]').waitForExist();
+    await browser.$(".geo-list .panel__card--cursor .panel__thumb").waitForExist();
+    await pressPanelKey(browser, id, "f");
+    await browser.keys("b.jpg".split(""));
+    await browser.$('.geo-photo[title="b.jpg"]').waitForExist();
+    await browser.$(".geo-badge").waitForExist({ reverse: true });
+    await browser.keys("Escape");
+    await browser.$(".geo-badge").waitForExist();
+    await pressPanelKey(browser, id, "w", { ctrl: true });
+    await browser.$(".geo-map").waitForExist({ reverse: true });
+    await waitFor(() => browser.execute(() => document.activeElement.closest(".panel")?.dataset.panelId === "left"),
+      { label: "Geo Grid restores the listing" });
+  } finally { style(old); }
+}

@@ -11,6 +11,10 @@ use crate::ws::runtime::{
 
 pub(crate) async fn handle(name: &str, scope: &Value, args: &Value, ctx: &mut IntentContext<'_>) {
     match name {
+        "SetGeoLayout" | "SetGeoViewport" => {
+            let id = resolve_panel_id(scope, ctx.state).await;
+            crate::jobs::geo::update(ctx.state, ctx.tx, id, name, args).await;
+        }
         "RefreshPanels" => refresh_panels(ctx).await,
         "Refresh" => refresh(scope, ctx).await,
         "SetSort" => set_sort(scope, args, ctx).await,
@@ -1827,6 +1831,7 @@ mod tests {
             filter: None,
             filter_mode_active: false,
             show_hidden: false,
+            geo: Default::default(),
             view_mode: crate::state::PanelViewMode::List,
             cursor: 0,
             selection: vec![0],

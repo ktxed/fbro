@@ -241,7 +241,12 @@ export interface PanelState {
   filter: null | { mode: string; value: string };
   filterModeActive: boolean;
   showHidden: boolean;
-  viewMode: "list" | "grid" | "disk";
+  viewMode: "list" | "grid" | "disk" | "geo";
+  geoLayout?: "list" | "grid";
+  geoBounds?: number[] | null;
+  geoScan?: number;
+  geoCount?: number;
+  geoGroups?: [number, string, [number, number]][][];
   diskEntries?: VFSEntry[];
   /** True if the underlying source supports OS-native or fbro-managed
    *  thumbnails (host-path-backed: local FS, search results). When false,
@@ -818,6 +823,7 @@ export interface GeneralSettings {
   panelMinWidthPercent: number;
   panelSizeCacheSeconds: number;
   diskExplorerCacheMinutes: number;
+  geoMapStyle: string;
   osNotificationsEnabled: boolean;
   /** Seconds an unused remote source may stay unreachable (greyed out) before it is removed; 0 never removes it. */
   remoteRetireIdleSeconds: number;

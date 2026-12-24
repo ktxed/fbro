@@ -75,6 +75,8 @@ pub struct GeneralSettings {
     pub panel_size_cache_seconds: u64,
     #[serde(default = "default_disk_explorer_cache_minutes")]
     pub disk_explorer_cache_minutes: u64,
+    #[serde(default)]
+    pub geo_map_style: String,
     /// When true, each panel's grid/list mode is persisted across sessions.
     /// When false (default), every session starts with both panels in list.
     #[serde(default)]
@@ -513,6 +515,7 @@ impl Default for GeneralSettings {
             max_image_size_mb: 512,
             panel_min_width_percent: DEFAULT_PANEL_MIN_WIDTH_PERCENT,
             panel_size_cache_seconds: default_panel_size_cache_seconds(),
+            geo_map_style: String::new(),
             disk_explorer_cache_minutes: default_disk_explorer_cache_minutes(),
             save_panel_view_mode: false,
             remember_sort_per_location: false,

@@ -462,3 +462,11 @@ Shortcuts search uses an inline magnifying-glass icon and an accessible Search
 commands label. The All / Customized / Unassigned filter has an inline funnel icon and sits to
 its right with
 an accessible Show commands label; keyboard order remains search then filter.
+
+## Geo Grid map style
+
+General → Panels exposes `geoMapStyle` via SetGeneralOption. An empty string
+selects OpenFreeMap Dark or Positron according to the active scheme.
+An HTTPS MapLibre style URL selects a custom provider. The value `off`
+disables the basemap. Requests for remote map resources disclose the viewed
+area to the provider. The app excludes this setting from intent traces.

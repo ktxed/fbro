@@ -823,6 +823,7 @@ pub struct GeneralSettingsSchema {
     pub panel_min_width_percent: u8,
     pub panel_size_cache_seconds: u64,
     pub disk_explorer_cache_minutes: u64,
+    pub geo_map_style: String,
     pub os_notifications_enabled: bool,
     pub remote_retire_idle_seconds: u64,
     pub remote_retire_busy_seconds: u64,
@@ -967,6 +968,10 @@ pub struct PanelSnapshot {
     pub show_hidden: bool,
     #[serde(rename = "viewMode")]
     pub view_mode: String,
+    #[serde(rename = "geoLayout")]
+    pub geo_layout: String,
+    #[serde(rename = "geoBounds")]
+    pub geo_bounds: Option<[f64; 4]>,
     #[serde(rename = "supportsThumbnails")]
     pub supports_thumbnails: bool,
     pub cursor: usize,
@@ -1030,7 +1035,7 @@ pub struct FilterSpec {
     pub value: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, Clone, Debug, Default)]
 pub struct EntrySchema {
     pub name: String,
     pub kind: String,

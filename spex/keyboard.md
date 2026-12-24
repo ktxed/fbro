@@ -612,3 +612,15 @@ kind in the opposite listing while keeping the explorer focused. This local
 shortcut takes precedence over the listing's jump to the last row. Delete
 opens the standard confirmation for the cursor item only. The panel
 handles these keys below transient overlays and modal layers.
+
+## Geo Grid
+
+The palette command `panel.geo_grid` opens a sibling tab. While the listing
+owns input, Toggle Grid View changes the lower layout. Grid arrows use the
+measured column count. Open Filter and View keep their registry bindings.
+
+Enter centers the cursor file at approximately 5 km radius. Shift+Enter
+fits its cluster or isolates a group that cannot split further. Plus and
+minus zoom, Alt+Shift+arrows pan, 0 fits all and Pause toggles rotation.
+Escape clears the filter before leaving an isolated group or returning to
+the previous map view. The normal close-tab command restores the sibling.

@@ -255,6 +255,17 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 };
                 state_guard.settings.general.show_button_bar = v;
             }
+            "geoMapStyle" => {
+                let Some(style) = value.as_str().map(str::trim).filter(|s| {
+                    s.is_empty() || *s == "off" || tauri::Url::parse(s)
+                        .is_ok_and(|url| url.scheme() == "https" && url.host_str().is_some())
+                }) else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, "Use an HTTPS style URL, off or an empty value").await;
+                    return;
+                };
+                state_guard.settings.general.geo_map_style = style.into();
+            }
             "panelSizeCacheSeconds" | "diskExplorerCacheMinutes" => {
                 use crate::state::settings::{MAX_DISK_EXPLORER_CACHE_MINUTES, MAX_PANEL_SIZE_CACHE_SECONDS};
                 let (field, max) = if key == "panelSizeCacheSeconds" {
@@ -797,6 +808,7 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 "showButtonBar": general.show_button_bar,
                 "panelMinWidthPercent": general.panel_min_width_percent,
                 "panelSizeCacheSeconds": general.panel_size_cache_seconds,
+                "geoMapStyle": general.geo_map_style,
                 "diskExplorerCacheMinutes": general.disk_explorer_cache_minutes,
                 "osNotificationsEnabled": general.os_notifications_enabled,
                 "remoteRetireIdleSeconds": general.remote_retire_idle_seconds,
@@ -1013,6 +1025,7 @@ async fn clear_thumbnail_cache(ctx: &mut IntentContext<'_>) {
         )
     };
     cache.clear();
+    let _ = tokio::task::spawn_blocking(crate::jobs::geo::clear_cache).await;
 
     // Wipe the L2 disk cache on Linux (the only platform that owns one).
     #[cfg(target_os = "linux")]

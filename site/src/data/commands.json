@@ -1142,6 +1142,12 @@
       {
         "bindings": [],
         "category": "Panel",
+        "id": "panel.geo_grid",
+        "title": "Geo Grid"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
         "id": "panel.disk_space",
         "title": "Disk Space Explorer"
       },
@@ -2438,6 +2444,12 @@
       {
         "bindings": [],
         "category": "Panel",
+        "id": "panel.geo_grid",
+        "title": "Geo Grid"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
         "id": "panel.disk_space",
         "title": "Disk Space Explorer"
       },
@@ -3729,6 +3741,12 @@
         "category": "Panel",
         "id": "panel.terminal.promote",
         "title": "Promote Terminal to Tab"
+      },
+      {
+        "bindings": [],
+        "category": "Panel",
+        "id": "panel.geo_grid",
+        "title": "Geo Grid"
       },
       {
         "bindings": [],

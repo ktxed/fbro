@@ -114,6 +114,7 @@ export const PANEL_SHORTCUT_COMMAND_IDS = [
   "panel.terminal.maximize",
   "panel.terminal.promote",
   "panel.disk_space",
+  "panel.geo_grid",
   "panel.tab.new",
   "panel.tab.close",
   "panel.tab.next",
@@ -531,7 +532,7 @@ export function findMatchingCommand(
   commands: Record<string, InteractiveCommand>,
   commandIds: readonly string[],
   event: KeyboardLikeEvent,
-  mode?: "list" | "grid" | "disk",
+  mode?: "list" | "grid" | "disk" | "geo",
 ) {
   return commandIds
     .map((commandId) => commands[commandId])
@@ -541,6 +542,7 @@ export function findMatchingCommand(
 export function executeCommand(commandId: string, context: ExecuteCommandContext) {
   const { state, dispatch, client } = context;
   const focused = getFocusedPanel(state, context.panel, context.panelId);
+  const grid = focused?.panel.viewMode === "grid" || (focused?.panel.viewMode === "geo" && focused.panel.geoLayout !== "list");
   const sourceCapability = (cap: string): boolean =>
     state.sources[focused?.panel.sourceId ?? ""]?.supports.includes(cap) ?? false;
 
@@ -751,7 +753,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       client.sendIntent("Quit");
       return true;
     case "panel.cursor.up": {
-      if (focused?.panel.viewMode === "grid") {
+      if (grid) {
         const cols = context.getGridCols?.() ?? 1;
         client.sendIntent("MoveCursorBy", "focused-panel", { delta: -cols });
       } else {
@@ -760,7 +762,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       return true;
     }
     case "panel.cursor.down": {
-      if (focused?.panel.viewMode === "grid") {
+      if (grid) {
         const cols = context.getGridCols?.() ?? 1;
         client.sendIntent("MoveCursorBy", "focused-panel", { delta: cols });
       } else {
@@ -789,7 +791,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       client.sendIntent("MoveCursorToEdge", "focused-panel", { edge: "last" });
       return true;
     case "panel.selection.extend_up": {
-      if (focused?.panel.viewMode === "grid") {
+      if (grid) {
         const cols = context.getGridCols?.() ?? 1;
         client.sendIntent("MoveCursorWithSelect", "focused-panel", { delta: -cols });
       } else {
@@ -798,7 +800,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       return true;
     }
     case "panel.selection.extend_down": {
-      if (focused?.panel.viewMode === "grid") {
+      if (grid) {
         const cols = context.getGridCols?.() ?? 1;
         client.sendIntent("MoveCursorWithSelect", "focused-panel", { delta: cols });
       } else {
@@ -853,7 +855,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
     case "panel.cursor.page_up":
     case "panel.cursor.page_down": {
       let pageSize: number;
-      if (focused?.panel.viewMode === "grid") {
+      if (grid) {
         const cols = context.getGridCols?.() ?? 1;
         const rows = context.getGridPageRows?.() ?? 1;
         pageSize = Math.max(1, cols * rows);
@@ -1003,6 +1005,12 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       if (!focused) return false;
       const focusedPanel = state.panels[focused.panelId];
       if (!focusedPanel) return false;
+      if (focusedPanel.viewMode === "geo") {
+        client.sendIntent("SetGeoLayout", focused.panelId, {
+          panelEpoch: focusedPanel.panelEpoch, layout: focusedPanel.geoLayout === "list" ? "grid" : "list",
+        });
+        return true;
+      }
       const next = focusedPanel.viewMode === "grid" ? "list" : "grid";
       if (next === "grid" && !focusedPanel.supportsThumbnails) {
         publishNotification(dispatch, { message: "Grid view is not available for this source", level: "warning" });
@@ -1035,14 +1043,15 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       client.sendIntent("EnterBookmarkSource", focused.panelId);
       return true;
     }
+    case "panel.geo_grid":
     case "panel.disk_space": {
       if (!focused) return false;
       if (focused.panel.tabKind !== "listing" || state.sources[focused.panel.sourceId]?.kind !== "filesystem" || focused.panel.shadowSource) {
-        publishNotification(dispatch, { message: "Open a local folder to explore disk space.", level: "warning" });
+        publishNotification(dispatch, { message: "Open a local folder to use this explorer.", level: "warning" });
         return true;
       }
       client.sendIntent("panel.tab.new", undefined, {
-        slotId: focused.panel.slotId, panelId: focused.panelId, source: "disk",
+        slotId: focused.panel.slotId, panelId: focused.panelId, source: commandId === "panel.geo_grid" ? "geo" : "disk",
       });
       return true;
     }
@@ -1059,7 +1068,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       const slot = state.slots[focused.panel.slotId];
       if (!slot) return false;
       if (slot.tabPanelIds.length <= 1) {
-        if (focused.panel.viewMode !== "disk") return false;
+        if (focused.panel.viewMode !== "disk" && focused.panel.viewMode !== "geo") return false;
         client.sendIntent("SetPanelViewMode", focused.panelId, { mode: "list" });
         client.sendIntent("Refresh", focused.panelId);
         return true;

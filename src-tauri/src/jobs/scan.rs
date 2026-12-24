@@ -110,7 +110,7 @@ fn add_bookmark_path_hints(entries: &mut [EntrySchema]) {
     }
 }
 
-async fn send_atomic_panel_patch(
+pub(super) async fn send_atomic_panel_patch(
     state: &SharedState,
     initiating_tx: &mpsc::Sender<ServerMessage>,
     message: ServerMessage,
@@ -540,6 +540,13 @@ pub async fn run_scan(
     } else { None };
     crate::git::decorate_entries(&mut schema_entries, &path, git_status.as_ref());
 
+    if driver.is_local() && state.lock().await.panels.get(&panel_id)
+        .is_some_and(|p| p.view_mode == crate::state::PanelViewMode::Geo) {
+        if let Some(root) = driver.local_path(&path) {
+            super::geo::scan(&state, &tx, panel_id, panel_epoch, root, schema_entries).await;
+            return;
+        }
+    }
     let total = schema_entries.len();
 
     let (disk, limits) = {

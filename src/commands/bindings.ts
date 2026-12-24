@@ -16,9 +16,9 @@ export function formatBinding(binding: KeyBinding, mac = typeof navigator !== "u
   }).join(", ");
 }
 
-export function bindingMatches(event: KeyboardLikeEvent, binding: KeyBinding, mode?: "list" | "grid" | "disk") {
+export function bindingMatches(event: KeyboardLikeEvent, binding: KeyBinding, mode?: "list" | "grid" | "disk" | "geo") {
   if (binding.strokes.length !== 1) return false;
-  if (binding.modes?.length && (!mode || !binding.modes.includes(mode === "disk" ? "list" : mode))) return false;
+  if (binding.modes?.length && (!mode || !binding.modes.includes(mode === "disk" || mode === "geo" ? "list" : mode))) return false;
   const stroke = binding.strokes[0];
   const key = normalizeKey(stroke.key);
   // Matching and capture share one key interpretation, including logical

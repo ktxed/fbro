@@ -364,6 +364,7 @@ mod tests {
             status: PanelStatus::Ready,
             sort: SortSpec { by: "name".into(), order: "asc".into() },
             filter: None, filter_mode_active: false, show_hidden: false,
+            geo: Default::default(),
             view_mode: PanelViewMode::List, cursor: 0, selection: vec![0],
             entries: vec![entry("a.jpg", "file"), entry("relinker.py", "file"),
                 entry("folder", "directory"), entry("link.py", "symlink"), entry("..", "directory")],

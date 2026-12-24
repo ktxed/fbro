@@ -88,6 +88,8 @@ fn generate_thumbnail(
     }
     let Some(generation) = key.speculative_generation else {
         // Requested previews never depend on the speculative-read policy.
+        crate::jobs::geo::warm(&key.path);
+        if cancelled.load(Ordering::Relaxed) {return None;}
         return platform
             .get_thumbnail_cancellable(&key.path, key.size, cancelled)
             .map(|(bytes, _)| bytes);

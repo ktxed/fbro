@@ -1288,3 +1288,21 @@ Settings snapshots and patches carry `general.panelSizeCacheSeconds` (0–86400)
 and `general.diskExplorerCacheMinutes` (0–1440). Both accept non-negative
 integers via `SetGeneralOption`. Zero disables reuse in the corresponding view.
 These preferences are excluded from the command journal.
+
+## Geo Grid
+
+`panel.tab.new` accepts `source: "geo"` on local listings. A geo panel uses
+`viewMode: "geo"`, `geoLayout: "grid" | "list"` and nullable `geoBounds`
+in Web Mercator meters. A completed metadata scan publishes `geoScan` and
+bounds. The visible map then reports its extent.
+
+- `SetGeoLayout` takes `panelEpoch` and `layout` and patches only the layout.
+- `SetGeoViewport` takes `panelEpoch`, `extent` (west, south, east, north),
+  `resolution` (projected meters per CSS pixel), optional `focus` (filename)
+  and optional `only` (filename identifying a cluster to isolate). This
+  transient request is excluded from the command journal and intent trace.
+- The backend rejects stale epochs and replaces the projected listing,
+  cursor, selection, `geoCount` (total mapped files after filtering) and
+  `geoGroups` atomically. Each group is an array of tuples
+  `[absoluteListingIndex, filename, [x, y]]`, independent of the listing
+  window. An empty scan produces an empty ready listing immediately.

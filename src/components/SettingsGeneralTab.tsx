@@ -350,6 +350,20 @@ export function SettingsGeneralTab({ general, client }: SettingsGeneralTabProps)
         </div>
         <FolderSizeCacheInput label="Panel folder size cache (seconds)"
           setting="panelSizeCacheSeconds" value={general.panelSizeCacheSeconds} max={86400} client={client} />
+        <label className="settings-tab__option">Geo Grid map style
+          <input key={general.geoMapStyle} type="text" className="settings-tab__text-input" defaultValue={general.geoMapStyle}
+            placeholder="OpenFreeMap (automatic)" data-testid="geo-map-style"
+            onKeyDown={e => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                send("geoMapStyle", e.currentTarget.value);
+              }
+            }}
+            onBlur={e => { if (e.target.value !== general.geoMapStyle) send("geoMapStyle", e.target.value); }} />
+        </label>
+        <p className="settings-tab__hint">Use an HTTPS MapLibre style URL, leave blank for OpenFreeMap, or enter off.
+          Map providers receive requests for the area you view.</p>
         <FolderSizeCacheInput label="Disk Space Explorer cache (minutes)"
           setting="diskExplorerCacheMinutes" value={general.diskExplorerCacheMinutes} max={1440} client={client} />
         <p id="folder-size-cache-hint" className="settings-tab__hint">

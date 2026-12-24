@@ -858,7 +858,8 @@ fn reconcile_cancelled_job_event(state: &JobState, event: &mut String) -> bool {
 }
 
 fn intent_trace(name: &str, scope: &serde_json::Value, args: &serde_json::Value) -> Option<String> {
-    if matches!(name, "PublishNotification" | "ClearNotifications") {
+    if matches!(name, "PublishNotification" | "ClearNotifications" | "SetGeoViewport")
+        || (name == "SetGeneralOption" && args["key"] == "geoMapStyle") {
         return None;
     }
     Some(format!("[fbro] intent: {name} scope={scope} args={args}"))

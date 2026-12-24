@@ -621,3 +621,19 @@ Reduced motion skips zoom animation and fades.
 The map toolbar’s close button and the Close Tab command close the explorer
 tab. When it is the slot’s last tab, the command switches to list view and
 refreshes the folder instead of requesting removal of the last tab.
+
+## Geo Grid
+
+The unbound `panel.geo_grid` command opens a sibling listing for the current
+local folder. The original tab keeps its cursor and selection. Like Disk Space
+Explorer the map occupies three quarters of the listing height. The opposite
+slot remains usable. The tab starts with a thumbnail grid and remembers its
+own layout until closed. A single toggle switches between compact rows with
+standard file icons and the thumbnail grid. It restores as a regular listing.
+
+The backend projects the filtered, nonrecursive media index into the visible
+map rectangle. Only files in that projection are listing entries. Selection
+and cursor follow file identity within the new projection. The normal listing
+window protocol still applies. OpenLayers renders the basemap and positions
+one thumbnail per group, with counts above 99 displayed as 99+. Hover pauses
+rotation and restores full opacity. Reduced motion starts with slides paused.

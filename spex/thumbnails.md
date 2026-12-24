@@ -426,3 +426,18 @@ linux-video = ["ffmpeg-next"]
 | `src/components/EntryThumb.tsx` | FE: intersection-gated, abortable thumbnail fetches and object URLs |
 | `src/components/Panel.tsx` | FE: grid layout, `isGridMode` guard, visibility reporting |
 | `src/components/SettingsDisplayTab.tsx` | FE: Display tab UI |
+
+## Geo Grid metadata
+
+Local thumbnail requests and Geo Grid share a separate SQLite index,
+`geo-cache.sqlite3` in the fbro configuration directory. The cache stores
+the host path, modification time, size and nullable coordinates. Clearing
+the thumbnail cache also clears this index. Media bytes stay local.
+
+The Geo Grid scan uses the driver's local path and reads embedded GPS with
+nom-exif on a blocking worker. It checks for cancellation between files.
+A missing GPS tag is cacheable. Treat exactly (0, 0) as missing on both
+extraction and cache lookup, before computing bounds or clusters.
+Unreadable metadata is skipped. The scan
+does not schedule image decodes. Visible pin slides use foreground requests
+to the normal epoch-scoped thumbnail endpoint.

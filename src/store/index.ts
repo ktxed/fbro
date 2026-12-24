@@ -513,7 +513,7 @@ const initialState: AppState = {
   globalSelections: [],
   fontSize: 13,
   settings: {
-    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, panelSizeCacheSeconds: 60, diskExplorerCacheMinutes: 5, osNotificationsEnabled: true, remoteRetireIdleSeconds: 30, remoteRetireBusySeconds: 300, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
+    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, panelSizeCacheSeconds: 60, diskExplorerCacheMinutes: 5, geoMapStyle: "", osNotificationsEnabled: true, remoteRetireIdleSeconds: 30, remoteRetireBusySeconds: 300, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
     modalSizes: {},
   },
 };
@@ -893,6 +893,24 @@ function applyPatch(state: AppState, msg: StatePatchMessage): AppState {
     }
     if (msg.patch.totalCount !== undefined) {
       updated = { ...updated, totalCount: msg.patch.totalCount === null ? undefined : msg.patch.totalCount as number };
+    }
+    if (updated.viewMode === "geo") {
+      const geo = msg.patch as Partial<PanelState>;
+      if (epochAdvances) {
+        updated.geoGroups = [];
+        updated.geoCount = undefined;
+        updated.geoBounds = undefined;
+      }
+      if (geo.geoLayout) updated.geoLayout = geo.geoLayout;
+      if (geo.geoScan !== undefined) {
+        updated.geoScan = geo.geoScan;
+        updated.geoBounds = geo.geoBounds;
+        updated.geoGroups = [];
+      }
+      if (geo.geoGroups) {
+        updated.geoGroups = geo.geoGroups;
+        updated.geoCount = geo.geoCount;
+      }
     }
     if (msg.patch.diskEntries !== undefined) {
       updated = { ...updated, diskEntries: (msg.patch.diskEntries ?? undefined) as PanelState["diskEntries"] };

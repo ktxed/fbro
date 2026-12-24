@@ -42,6 +42,36 @@ On Linux, **Settings → Display** has the thumbnail options: video thumbnails,
 size limits and a button to clear the thumbnail cache. The cache lives in
 `~/.cache/fbro/thumbnails` (or `$XDG_CACHE_HOME/fbro/thumbnails`).
 
+## Geo Grid
+
+Open a local folder, press <Shortcut id="app.command_palette" /> and choose
+**Geo Grid**. A new tab maps photos and videos that contain GPS coordinates.
+Geo Grid skips subfolders and files tagged with the placeholder coordinates
+(0, 0). The other panel stays available.
+
+Click a count badge to zoom into a group. A **99+** badge means at least
+100 files. Hover over a thumbnail to pause its slideshow. Click the photo
+to center the map on it and highlight the file below.
+
+- Click the layout icon beside the close button or press
+  <Shortcut id="panel.toggle_view_mode" /> to switch between compact rows
+  with file icons and a thumbnail grid. The map stays in place.
+- Press <Shortcut id="panel.filter.open" /> to filter both views by filename.
+  Try `*.jpg|*.mov`.
+- Use the arrows to browse files. Press <kbd>Enter</kbd> to see about 5 km
+  around the current file or <kbd>Shift</kbd>+<kbd>Enter</kbd> to explore its
+  group. If the files share a coordinate, the listing shows just that group.
+- Use <kbd>+</kbd> and <kbd>−</kbd> to zoom, <kbd>Alt</kbd>+<kbd>Shift</kbd>
+  with an arrow to pan, and <kbd>0</kbd> to fit all matches.
+- Press <kbd>Escape</kbd> to clear the filter or step back. Close the tab
+  with <Shortcut id="panel.tab.close" /> to return to your folder.
+
+**Map privacy.** fbro keeps the files and GPS index on your computer.
+By default, [OpenFreeMap](https://openfreemap.org/) receives map requests
+for the area you view. In **Settings → General → Panels → Geo Grid map
+style**, enter `off` to browse without a basemap, or supply an HTTPS
+MapLibre style URL. Leave it blank for automatic dark and light maps.
+
 ## Very large folders
 
 Folders with thousands of entries open as quickly as small ones. fbro only sends
