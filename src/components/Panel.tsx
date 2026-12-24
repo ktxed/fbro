@@ -2289,6 +2289,12 @@ export function Panel({
     setTooltipCard({ absIndex, top, left, width: tooltipWidth });
   };
 
+  function centerGeoItem(e: React.MouseEvent, index: number) {
+    if (!geo || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof Element && e.target.closest("button")) return;
+    geoNavigation.current?.centerListingItem(index);
+  }
+
   function rowEventHandlers(entry: VFSEntry, absIndex: number) {
     return {
       onMouseDown: (e: React.MouseEvent) => {
@@ -2369,7 +2375,8 @@ export function Panel({
       onDoubleClick: () => {
         openEntry(entry, absIndex);
       },
-      onClick: () => {
+      onClick: (e: React.MouseEvent) => {
+        centerGeoItem(e, absIndex);
         showExpandedCardForClick(absIndex);
       },
     };
@@ -2602,6 +2609,7 @@ export function Panel({
             client.sendIntent("ToggleSelectionAtIndex", panelId, { index: absIndex });
           }
         }}
+        onClick={geo ? e => centerGeoItem(e, absIndex) : undefined}
         onDoubleClick={() => {
           openEntry(entry, absIndex);
         }}

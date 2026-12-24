@@ -55,6 +55,25 @@ export async function runGeoGridFlow(browser, observer) {
       && document.querySelector(".geo-list .panel__card--cursor")?.dataset.entryName === "b.jpg"
       && document.activeElement === document.querySelector(".geo-map").closest(".panel")),
     { label: "Clicking the second slide splits the group and focuses b.jpg" });
+    const previousZoom = await browser.$(".geo-base").getAttribute("data-zoom");
+    for (const [layout, name] of [["card", "nearby.mov"], ["row", "b.jpg"]]) {
+      await browser.$(`.geo-list .panel__${layout}[data-entry-name="${name}"]`).click();
+      await waitFor(() => browser.execute((layout, name) => {
+        const pin = document.querySelector('.geo-pin[data-current="true"]');
+        const map = document.querySelector(".geo-base");
+        return document.querySelector(`.geo-list .panel__${layout}--cursor`)?.dataset.entryName === name
+          && Number(map.dataset.zoom) === 20
+          && pin && Math.abs(parseFloat(pin.style.left) - map.clientWidth / 2) < 1
+          && Math.abs(parseFloat(pin.style.top) - map.clientHeight / 2) < 1
+          && document.querySelector(".geo-map .disk-caption span").textContent !== "In view 3 / 3";
+      }, layout, name), { label: `Clicking a ${layout} centers ${name} at maximum zoom` });
+      await pressPanelKey(browser, id, "Escape");
+      await waitFor(() => browser.execute(zoom =>
+        document.querySelector(".geo-map .disk-caption span")?.textContent === "In view 3 / 3"
+        && Math.abs(Number(document.querySelector(".geo-base").dataset.zoom) - Number(zoom)) < 0.001, previousZoom),
+      { label: "Escape restores the previous viewport" });
+      await pressPanelKey(browser, id, "g");
+    }
     await browser.$(".geo-badge").click();
     await waitFor(() => browser.execute(() => document.querySelector(".geo-map .disk-caption")?.textContent.includes("At pin")),
       { label: "Same-coordinate cluster is isolated" });

@@ -17,7 +17,10 @@ import { IconLayoutGrid, IconList, IconMaximize, IconPlayerPause, IconPlayerPlay
 
 type Group = NonNullable<PanelState["geoGroups"]>[number];
 type Member = Group[number];
-export type GeoNavigation = { key: (key: string, shift: boolean, pan: boolean) => boolean };
+export type GeoNavigation = {
+  centerListingItem: (index: number) => void;
+  key: (key: string, shift: boolean, pan: boolean) => boolean;
+};
 type Props = {
   panel: PanelState;
   client: WsClient;
@@ -29,13 +32,12 @@ type Props = {
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const SLIDE_INTERVAL_MS = 5000;
 
-function Pin({ group, cursor, paused, dim, thumb, open, drill }: {
-  group: Group; cursor: number; paused: boolean; dim: boolean; thumb: Props["thumb"];
+function Pin({ group, current, paused, dim, thumb, open, drill }: {
+  group: Group; current: number; paused: boolean; dim: boolean; thumb: Props["thumb"];
   open: (item: Member) => void; drill: () => void;
 }) {
   const [hover, setHover] = useState(false);
   const [fading, setFading] = useState(false);
-  const current = group.findIndex(m => m[0] === cursor);
   const [frame, setFrame] = useState(Math.max(0, current));
   const shown = group[frame % group.length];
   useLayoutEffect(() => {
@@ -79,6 +81,7 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
   const [paused, setPaused] = useState(reduced);
   const [failed, setFailed] = useState(false);
   const groups = panel.geoGroups ?? [];
+  const currentIndices = groups.map(group => group.findIndex(m => m[0] === panel.cursor));
   const pending = useRef<string | undefined>(undefined);
   const fitted = useRef(false);
   const duration = reduced() ? 0 : 420;
@@ -88,6 +91,7 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     const m = map.current;
     if (!m || !geoBounds || !m.getSize()?.every(Boolean)) return;
     const v = m.getView();
+    if (target.current) target.current.dataset.zoom = String(v.getZoom());
     send("SetGeoViewport", { extent: v.calculateExtent(m.getSize()), resolution: v.getResolution(), only, focus: pending.current });
     pending.current = undefined;
   }
@@ -96,7 +100,7 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     if (!m || !pins.current) return;
     const [w,h] = m.getSize() ?? [0,0];
     groups.forEach((g,i) => {
-      const p = m.getPixelFromCoordinate(g[0][2]);
+      const p = m.getPixelFromCoordinate(g[Math.max(0, currentIndices[i])][2]);
       const el = pins.current?.children[i] as HTMLElement | undefined;
       if (p && el) {
         el.hidden = p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h;
@@ -141,10 +145,10 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     report();
   }, [panel.geoScan, geoBounds, only]);
   useEffect(() => { setOnly(undefined); }, [panelEpoch]);
-  function remember() {
+  function remember(keepGroup = false) {
     const v = map.current!.getView();
     history.current.push({ center: v.getCenter()!, zoom: v.getZoom()! });
-    setOnly(undefined);
+    if (!keepGroup) setOnly(undefined);
   }
   function center([index,name,point]: Member, zoomIn = false) {
     remember();
@@ -178,6 +182,22 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     view.animate({ zoom: view.getZoom()! + delta, duration });
   }
   useImperativeHandle(navigation, () => ({
+    centerListingItem(index) {
+      const view = map.current!.getView();
+      for (const group of groups) {
+        const item = group.find(m => m[0] === index);
+        if (!item) continue;
+        const [, name, point] = item;
+        view.cancelAnimations();
+        const zoom = view.getMaxZoom();
+        if (view.getZoom() === zoom && point.every((value, i) => value === view.getCenter()?.[i])) return;
+        remember(true);
+        // Mouse-down already set the cursor. Keep that file as the viewport changes.
+        pending.current = name;
+        view.animate({ center: point, zoom, duration });
+        return;
+      }
+    },
     key(key, shift, pan) {
       if (pan) {
         const m = map.current!;
@@ -189,10 +209,10 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
         return true;
       }
       if (key === "Enter") {
-        const group = groups.find(g => g.some(m => m[0] === panel.cursor));
-        if (group) {
-          if (shift) drill(group);
-          else center(group.find(m => m[0] === panel.cursor)!);
+        const i = currentIndices.findIndex(index => index >= 0);
+        if (i >= 0) {
+          if (shift) drill(groups[i]);
+          else center(groups[i][currentIndices[i]]);
         }
       } else if (key === "0") { setOnly(undefined); fit(); }
       else if (key === "Pause") setPaused(p => !p);
@@ -216,7 +236,7 @@ export default function GeoMap({ panel, client, navigation, thumb, focus, close 
     <div className="geo-surface">
       <div ref={target} className="geo-base" />
       <div ref={pins} className="geo-pins">{groups.map((g,i) =>
-        <Pin key={g[0][1]} group={g} cursor={panel.cursor} paused={paused} thumb={thumb}
+        <Pin key={g[0][1]} group={g} current={currentIndices[i]} paused={paused} thumb={thumb}
           dim={groups.length > 6 && i % 3 === 1} open={item => drill(g, item)} drill={() => drill(g)} />)}</div>
       <div className="geo-tools">
         <button tabIndex={-1} aria-label="Zoom in" title="Zoom in" onClick={() => zoom(1)}>+</button>
