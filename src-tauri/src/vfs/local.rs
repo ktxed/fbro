@@ -203,7 +203,8 @@ impl VfsDriver for LocalFsDriver {
                 }
             }
 
-            let meta = fs::symlink_metadata(entry.path()).ok();
+            // Windows already supplies non-following metadata during enumeration.
+            let meta = entry.metadata().ok();
             let (kind, size, mtime, btime, permissions) = if let Some(m) = meta {
                 let kind = if m.is_symlink() {
                     VfsKind::Symlink
@@ -390,7 +391,7 @@ impl VfsDriver for LocalFsDriver {
                 Err(_) => continue,
             };
             let name = entry.file_name().to_string_lossy().to_string();
-            let meta = fs::symlink_metadata(entry.path()).ok();
+            let meta = entry.metadata().ok();
             let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
             let is_symlink = meta.as_ref().map(|m| m.is_symlink()).unwrap_or(false);
             let size = if is_symlink { 0 } else { meta.as_ref().map(|m| m.len()).unwrap_or(0) };
@@ -470,7 +471,6 @@ mod tests {
         assert_eq!(normalize_path(std::path::PathBuf::from(r"\\?\UNC\server\share\note.txt")), "//server/share/note.txt");
     }
 
-    #[cfg(unix)]
     #[test]
     fn local_listing_describes_link_targets_without_losing_link_identity() {
         struct TempDir(std::path::PathBuf);
@@ -480,15 +480,34 @@ mod tests {
         let root = TempDir(std::env::temp_dir().join(format!("fbro-local-links-{}", uuid::Uuid::new_v4())));
         fs::create_dir_all(root.0.join("folder")).unwrap();
         fs::write(root.0.join("note.txt"), "hello").unwrap();
-        std::os::unix::fs::symlink("folder", root.0.join("folder-link")).unwrap();
-        std::os::unix::fs::symlink("note.txt", root.0.join("file-link")).unwrap();
-        std::os::unix::fs::symlink("missing", root.0.join("broken-link")).unwrap();
         let sort = SortSpec { by: "name".into(), order: "asc".into() };
+        let path = root.0.to_string_lossy();
+        let listing = LocalFsDriver.list(&path, &sort, None, true).unwrap();
+        let meta = fs::metadata(root.0.join("note.txt")).unwrap();
+        assert_eq!(listing[0].kind, VfsKind::Directory);
+        assert_eq!(listing[1].kind, VfsKind::File);
+        assert_eq!(listing[1].size, Some(5));
+        assert_eq!(listing[1].mtime, meta.modified().ok().and_then(format_mtime));
+        assert_eq!(listing[1].btime, meta.created().ok().and_then(format_mtime));
+        assert_eq!(listing[1].permissions, format_permissions(&meta));
+        let children = LocalFsDriver.read_dir_entries(&path).unwrap();
+        assert!(children.iter().any(|c| c.name == "folder" && c.is_dir));
+        assert!(children.iter().any(|c| c.name == "note.txt" && !c.is_dir && c.size == 5));
+
+        if let Err(err) = links::create(Path::new("folder"), &root.0.join("folder-link"), true) {
+            if cfg!(windows) && err.raw_os_error() == Some(1314) {
+                eprintln!("Skipping link assertions without Windows symlink privilege");
+                return;
+            }
+            panic!("create folder link: {err}");
+        }
+        links::create(Path::new("note.txt"), &root.0.join("file-link"), false).unwrap();
+        links::create(Path::new("missing"), &root.0.join("broken-link"), false).unwrap();
         let entries = LocalFsDriver.list(&root.0.to_string_lossy(), &sort, None, true).unwrap();
         let find = |name| entries.iter().find(|entry| entry.name == name).unwrap();
         assert_eq!(find("folder-link").kind, VfsKind::Symlink);
         assert_eq!(find("folder-link").target_kind, Some(VfsKind::Directory));
-        assert_eq!(find("folder-link").path_hint.as_deref(), Some(root.0.join("folder").to_string_lossy().as_ref()));
+        assert_eq!(find("folder-link").path_hint.as_deref(), Some(normalize_path(fs::canonicalize(root.0.join("folder")).unwrap()).as_str()));
         assert_eq!(find("file-link").target_kind, Some(VfsKind::File));
         assert_eq!(find("broken-link").target_kind, None);
         assert_eq!(find("broken-link").path_hint.as_deref(), Some("missing"));
