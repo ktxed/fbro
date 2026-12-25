@@ -30,7 +30,7 @@ import { runHashCheckFlow } from "./cases/hash-check.mjs";
 import { runGlobalSelectionFlow } from "./cases/global-selection.mjs";
 import { runGitFlow } from "./cases/git.mjs";
 import { runGitInitFlow } from "./cases/git-init.mjs";
-import { runLocalFlow, runSymlinkNavigationFlow, verifyBookmarksKeyboardNavigation } from "./cases/local.mjs";
+import { runLiveAnchorFlow, runLocalFlow, runSymlinkNavigationFlow, verifyBookmarksKeyboardNavigation } from "./cases/local.mjs";
 import { runFileOpErrorsFlow } from "./cases/file-op-errors.mjs";
 import { runPanelSelectionFlow } from "./cases/panel-selection.mjs";
 import { runSelectionMaskFlow } from "./cases/selection-mask.mjs";
@@ -83,6 +83,11 @@ async function main() {
     browserA = await startBrowser("fbro-a", webdriverHosts.a, webdriverPorts.a, appA);
     observerA = new FbroObserver("fbro-a", wsUrls.a);
     await observerA.connect();
+
+    if (process.env.FBRO_E2E_LIVE_ANCHOR_ONLY === "1") {
+      await runLiveAnchorFlow(browserA, observerA);
+      return;
+    }
 
     if (process.env.FBRO_E2E_SYMLINKS_ONLY === "1") {
       await runSymlinkNavigationFlow(browserA, observerA);

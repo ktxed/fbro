@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useInsertionEffect, useRef, useState } from "react";
 import { AppContext, useAppReducer } from "./store";
 import { resolveWsUrl, WsClient } from "./ws/client";
 import { attachEditorSessions } from "./editor/sessions";
@@ -22,7 +22,9 @@ export function App() {
   const [jobsViewOpen, setJobsViewOpen] = useState(false);
   const colorScheme = resolveColorScheme(state.settings.general.activeColorScheme, state.settings.general.colorSchemes);
 
-  useEffect(() => { applyZoom(state.fontSize); }, [state.fontSize]);
+  // Panels measure the cursor row in layout effects. Install the new CSS
+  // dimensions first, even when a live rescan arrives before the next frame.
+  useInsertionEffect(() => { applyZoom(state.fontSize); }, [state.fontSize]);
 
   // Latest discoveredPeers, captured via a ref so the onMessage closure
   // doesn't need to be re-created (and the WS doesn't need to be torn

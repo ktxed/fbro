@@ -127,6 +127,7 @@ FBRO_E2E_REMOTE_ONLY=1 GDK_BACKEND=wayland npm run e2e:smoke:local_debug
 | `FBRO_E2E_SELECTION_MASK_ONLY=1` | Select/Deselect Files masks, defaults, keyboard/focus ownership, and full windowed-list matching |
 | `FBRO_E2E_NOTIFICATIONS_ONLY=1` | Notification publication, FIFO toasts, history, clear, keyboard focus, and reload |
 | `FBRO_E2E_FILE_OP_ERRORS_ONLY=1` | Copy/move/delete error decisions, skip behavior, skipped reporting, and focus restoration |
+| `FBRO_E2E_LIVE_ANCHOR_ONLY=1` | Live date-sort prepend after zoom, checking cursor offset, selection and row stripe with normal and deferred animation frames |
 | `FBRO_E2E_JOURNAL_SORT_ONLY=1` | Journal sort order, remembered preferences, panels/tabs, reload, root isolation, and reset |
 | `FBRO_E2E_THUMBNAILS_ONLY=1` | Thumbnail settings, Jobs queue, and viewport behavior |
 | `FBRO_E2E_VIEWER_ONLY=1` | Viewer and preview regressions |

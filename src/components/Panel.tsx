@@ -1581,9 +1581,8 @@ export function Panel({
       }
     }
     captureCursorViewportOffset();
-    // Font and surrounding flex-layout changes can settle after this layout
-    // effect. Refresh once on the next frame so a later live prepend anchors
-    // to the position the user actually saw.
+    // Zoom CSS is already applied. Refresh once more for surrounding flex
+    // layout changes that settle after this measurement.
     const settledCaptureFrame = requestAnimationFrame(captureCursorViewportOffset);
     return () => cancelAnimationFrame(settledCaptureFrame);
   }, [appState.fontSize, captureCursorViewportOffset, handleScroll, panel.cursor, panel.selection.length, panel.viewportAnchor]);

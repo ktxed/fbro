@@ -231,15 +231,7 @@ export async function runLocalFlow(browser, observer) {
   await observer.waitForPanelPath("left", sortDir);
 
   const hostSortDir = hostPath(sortDir);
-  fs.writeFileSync(path.join(hostSortDir, "aardvark.txt"), Buffer.alloc(500));
-  fs.writeFileSync(path.join(hostSortDir, "zebra.txt"), Buffer.alloc(10));
-  fs.writeFileSync(path.join(hostSortDir, "baby.txt"), Buffer.alloc(100));
-  fs.mkdirSync(path.join(hostSortDir, "selected-folder"));
-
-  const nowSec = Date.now() / 1000;
-  fs.utimesSync(path.join(hostSortDir, "aardvark.txt"), nowSec, nowSec - 3600);
-  fs.utimesSync(path.join(hostSortDir, "baby.txt"), nowSec, nowSec - 1800);
-  fs.utimesSync(path.join(hostSortDir, "zebra.txt"), nowSec, nowSec);
+  const nowSec = createSortFiles(hostSortDir);
 
   await goToPanelPath(browser, observer, "left", aSrc);
   await doubleClickEntry(browser, "left", "sort-test");
@@ -1282,7 +1274,38 @@ async function verifyContextMenuSetPermissions(browser, name, hostSortDir) {
   fs.chmodSync(hostFile, originalMode);
 }
 
-async function verifyLiveDateSortCursorAnchor(browser, observer, hostSortDir, nowSec) {
+function createSortFiles(hostSortDir) {
+  fs.writeFileSync(path.join(hostSortDir, "aardvark.txt"), Buffer.alloc(500));
+  fs.writeFileSync(path.join(hostSortDir, "zebra.txt"), Buffer.alloc(10));
+  fs.writeFileSync(path.join(hostSortDir, "baby.txt"), Buffer.alloc(100));
+  fs.mkdirSync(path.join(hostSortDir, "selected-folder"));
+
+  const nowSec = Date.now() / 1000;
+  fs.utimesSync(path.join(hostSortDir, "aardvark.txt"), nowSec, nowSec - 3600);
+  fs.utimesSync(path.join(hostSortDir, "baby.txt"), nowSec, nowSec - 1800);
+  fs.utimesSync(path.join(hostSortDir, "zebra.txt"), nowSec, nowSec);
+
+  return nowSec;
+}
+
+export async function runLiveAnchorFlow(browser, observer) {
+  const dir = backendPath("a", "src", "live-anchor");
+  fs.mkdirSync(hostPath(dir), { recursive: true });
+  const nowSec = createSortFiles(hostPath(dir));
+  await goToPanelPath(browser, observer, "left", dir);
+  await clickSortHeader(browser, "left", "date");
+  await observer.waitForSort("left", "date", "asc");
+  await clickSortHeader(browser, "left", "date");
+  await observer.waitForSort("left", "date", "desc");
+  for (const deferFrame of [false, true]) {
+    await verifyLiveDateSortCursorAnchor(browser, observer, hostPath(dir), nowSec, deferFrame);
+    await waitFor(() => browser.execute(() => document.querySelector('[data-testid="panel-left"] [data-entry-name="baby.txt"]')
+      ?.getBoundingClientRect().height === 22), { label: "default row height restored" });
+    console.log("PASS live date-sort anchor", deferFrame ? "before next frame" : "normal timing");
+  }
+}
+
+async function verifyLiveDateSortCursorAnchor(browser, observer, hostSortDir, nowSec, deferFrame = false) {
   // Keep the listing shorter than the viewport to verify that virtual tail
   // space still lets new entries grow upward. A non-default row height catches
   // any return to estimated pixel offsets.
@@ -1306,6 +1329,37 @@ async function verifyLiveDateSortCursorAnchor(browser, observer, hostSortDir, no
     label: "live anchor selection",
   });
 
+  // Exercise a prepend before the post-zoom frame can remeasure the cursor.
+  // Only the isolated regression run holds callbacks, never the full flow.
+  if (deferFrame) await browser.execute(() => {
+    const request = window.requestAnimationFrame;
+    const queued = [];
+    window.requestAnimationFrame = callback => -queued.push(callback);
+    window.resumeAnchorFrames = () => {
+      window.requestAnimationFrame = request;
+      delete window.resumeAnchorFrames;
+      for (const callback of queued) window.requestAnimationFrame(callback);
+    };
+  });
+  const newest = path.join(hostSortDir, "newest-live-file.txt");
+  try {
+    await checkZoomedPrepend(browser, observer, newest, nowSec);
+  } finally {
+    if (deferFrame) await browser.execute(() => window.resumeAnchorFrames());
+  }
+
+  const clearSelection = await browser.$('[data-testid="panel-left"] .panel__selection-clear');
+  await clearSelection.waitForClickable({ timeout: 10_000 });
+  await clearSelection.click();
+  fs.unlinkSync(newest);
+  await waitFor(() => {
+    const entries = observer.state.panels.left?.entries ?? [];
+    return entries.some((entry) => entry.name === "newest-live-file.txt") ? false : true;
+  }, { timeout: 10_000, label: "live anchor fixture cleanup" });
+  observer.sendIntent("SetFontSize", undefined, { value: 13 });
+}
+
+async function checkZoomedPrepend(browser, observer, newest, nowSec) {
   observer.sendIntent("SetFontSize", undefined, { value: 18 });
   await waitFor(async () => browser.execute(() => {
     const row = document.querySelector('[data-testid="panel-left"] [data-entry-name="baby.txt"]');
@@ -1321,7 +1375,6 @@ async function verifyLiveDateSortCursorAnchor(browser, observer, hostSortDir, no
     } : null;
   });
   if (!before) throw new Error("live anchor row disappeared before prepend");
-  const newest = path.join(hostSortDir, "newest-live-file.txt");
   fs.writeFileSync(newest, "newest\n");
   fs.utimesSync(newest, nowSec, nowSec + 60);
   await observer.waitForEntry("left", "newest-live-file.txt", "file");
@@ -1332,28 +1385,20 @@ async function verifyLiveDateSortCursorAnchor(browser, observer, hostSortDir, no
     if (!(row instanceof HTMLElement) || !(list instanceof HTMLElement)) {
       throw new Error("baby.txt or its listing viewport is not rendered");
     }
+    if (!list.querySelector('[data-entry-name="newest-live-file.txt"]')) return false;
     const actual = {
+      cursor: row.classList.contains("panel__row--cursor"),
       offset: row.getBoundingClientRect().top - list.getBoundingClientRect().top,
       alternate: row.classList.contains("panel__row--alt"),
       selected: row.classList.contains("panel__row--selected"),
     };
-    if (!actual.selected
+    if (!actual.cursor || !actual.selected
       || Math.abs(actual.offset - expected.offset) >= 0.5
       || actual.alternate !== expected.alternate) {
       throw new Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
     }
     return true;
   }, before), { timeout: 10_000, label: "live date-sort cursor viewport and zebra anchor" });
-
-  const clearSelection = await browser.$('[data-testid="panel-left"] .panel__selection-clear');
-  await clearSelection.waitForClickable({ timeout: 10_000 });
-  await clearSelection.click();
-  fs.unlinkSync(newest);
-  await waitFor(() => {
-    const entries = observer.state.panels.left?.entries ?? [];
-    return entries.some((entry) => entry.name === "newest-live-file.txt") ? false : true;
-  }, { timeout: 10_000, label: "live anchor fixture cleanup" });
-  observer.sendIntent("SetFontSize", undefined, { value: 13 });
 }
 
 async function verifyWindowFocusRestoration(browser, observer) {
