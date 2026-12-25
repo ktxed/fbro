@@ -127,6 +127,17 @@ This protocol defines communication between a **Backend (BE)** and one or more *
 
 ---
 
+### Viewer metadata
+
+`GetViewerMetadata { requestId, sourceId, path }` reads the displayed media through
+its VFS driver on demand. The request-local `ViewerMetadataResult` contains
+`timestamp`, `requestId`, `entries` (an array of string fields `directory`, `name`,
+`value`), optional GPS as `gps` ([latitude, longitude] in degrees or null), and
+`error` (message or null). Empty entries without an error indicate absent tags.
+Directory identifies the EXIF IFD and namespace or the video track. The client
+formats these values for compact display and plain text copying. Ignore replies
+after the request is superseded. No state patch or command history entry.
+
 ### Viewer targets
 
 `ResolveViewerFile` is read-only and accepts `{ panelId, requestId }`. The backend

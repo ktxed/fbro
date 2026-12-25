@@ -70,6 +70,8 @@ export async function runViewerFlow(browser, observer) {
   fs.writeFileSync(hostPath(`${directory}/${pdfName}`), minimalPdf());
   const afterPdfName = "ZZ after PDF.txt";
   fs.writeFileSync(hostPath(`${directory}/${afterPdfName}`), "Viewer title follows navigation. " + "wide text ".repeat(50) + "\n");
+  const gpsPhoto = fs.readFileSync(new URL("../fixtures/geo.jpg", import.meta.url));
+  fs.writeFileSync(hostPath(`${directory}/geo.jpg`), gpsPhoto);
   const videoName = "ZZZZ Video seek.mp4";
   const video = fs.readFileSync(new URL("../fixtures/viewer.mp4", import.meta.url));
   fs.writeFileSync(hostPath(`${directory}/${videoName}`), video);
@@ -188,12 +190,18 @@ stateDiagram-v2
     release();
     await waitReady("initial image ready");
     sampleMemory("initial");
+    await browser.keys("i");
+    await waitFor(() => browser.execute(() => document.querySelector(".media-info")?.textContent === "No metadata available"),
+      { timeout: 5000, label: "untagged JPEG" });
 
     hold = true;
     await browser.keys("j");
     await browser.$('.viewer__loading-overlay[role="status"]').waitForDisplayed({ timeout: 10_000 });
     release();
     await waitReady("delayed next image ready");
+    await waitFor(() => browser.execute(() => document.querySelector(".media-info")?.textContent === "No metadata available"),
+      { timeout: 5000, label: "metadata follows navigation" });
+    await browser.keys("i");
 
     for (let i = 2; i < names.length; i++) {
       measurements.forwardMs.push(await navigate("j", names[i]));
@@ -333,6 +341,34 @@ stateDiagram-v2
     }
 
     await observer.waitForEntry("left", mermaidName);
+    const photoParams = new URLSearchParams({ viewer: "1", path: `${directory}/geo.jpg`,
+      source: observer.state.panels.left.sourceId, name: "geo.jpg", label: "main", panel: "left",
+      local: "1", size: String(gpsPhoto.length), fsport: String(observer.state.fileServerPort) });
+    await browser.url(`${mainUrl.split("?")[0]}?${photoParams}`);
+    await waitReady("tagged JPEG");
+    await browser.execute(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: async text => {
+        document.body.dataset.copiedMetadata = text;
+      } });
+    });
+    await browser.keys("i");
+    await waitFor(() => browser.execute(() => document.querySelector(".media-info")?.textContent.includes("°")),
+      { timeout: 5000, label: "compact GPS coordinates" });
+    await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "viewer-info.png"));
+    await browser.keys("c");
+    await waitFor(() => browser.execute(() => document.body.dataset.copiedMetadata?.includes("GPSLatitudeRef")),
+      { timeout: 5000, label: "compact copy includes hidden EXIF tags" });
+    await browser.keys("a");
+    await browser.execute(() => {
+      const viewer = document.querySelector("[data-viewer-content]");
+      viewer.dataset.colorScheme = viewer.dataset.colorSchemeBase = "daylight";
+    });
+    await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "viewer-info-daylight.png"));
+    await browser.$('[data-testid="metadata-copy"]').click();
+    await browser.keys("i");
+    await waitFor(() => browser.execute(() => document.activeElement?.dataset.viewerContent === "full" && !document.querySelector(".media-info")),
+      { timeout: 5000, label: "hiding photo metadata restores viewer focus" });
+
     const videoParams = new URLSearchParams({ viewer: "1", path: `${directory}/${videoName}`,
       source: observer.state.panels.left.sourceId, name: videoName, label: "main", panel: "left",
       local: "1", size: String(video.length), fsport: String(observer.state.fileServerPort) });
@@ -509,6 +545,15 @@ async function checkRealVideoSeeking(browser, label) {
     video.currentTime = 2;
     document.querySelector("[data-viewer-content]").focus();
   });
+  await browser.keys("i");
+  await browser.$('[data-testid="metadata-expand"]').waitForDisplayed({ timeout: 5000 });
+  await browser.keys("a");
+  await waitFor(() => browser.execute(() => document.querySelector(".media-info")?.textContent.includes("DurationMs")),
+    { timeout: 5000, label: `${label}: expanded video metadata` });
+  await browser.keys("Escape");
+  await browser.$('[data-testid="metadata-expand"][aria-expanded="false"]').waitForDisplayed({ timeout: 5000 });
+  await browser.keys("Escape");
+  await browser.$(".media-info").waitForExist({ reverse: true, timeout: 5000 });
   await browser.keys("ArrowRight");
   await waitFor(() => browser.execute(() => Math.abs(document.querySelector("video").currentTime - 7) < 0.2),
     { timeout: 5000, label: `${label}: right seeks exactly five seconds` });

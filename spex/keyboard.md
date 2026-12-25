@@ -321,6 +321,17 @@ in the bar and is retried by the next change.
 Closing the tab or returning to the origin hands focus to the listing tab the
 backend activates.
 
+### Photo and video information
+
+In the separate viewer and focused quick preview, plain I toggles a non-modal
+overlay on images and video. While visible, A toggles all fields and C copies
+all metadata including GPS. Ignore key repeats. Escape collapses details, then
+hides the overlay before normal close handling. Tab reaches the scroll area
+(arrows, Page Up/Down, Home/End), expansion and copy buttons. Opening preserves
+focus and playback. Restore the opener on removal of focused controls. Keep
+visibility and expansion per viewer across navigation, including listing-driven
+preview changes. A focused listing keeps its keys.
+
 ### Separate viewer window
 
 The viewer uses number keys for renderer selection and letters for actions or
@@ -341,7 +352,7 @@ text transformations:
 | `J` / `K` | Next/previous file (down/up in listing order) |
 | `Space` | Play/pause directly rendered local video or MP3 audio |
 | `Left` / `Right` | Scroll text, Hex, Markdown or PDF horizontally by 80 pixels; seek directly rendered media backward/forward five seconds |
-| `Esc` | Dismiss find history, then find, then close the viewer; leave native fullscreen first on macOS |
+| `Esc` | Dismiss find history, find or media information before closing the viewer; leave native fullscreen first on macOS |
 
 Markdown is a distinct presentation of text rather than a second simultaneous
 toggle: only `1 Text` or `4 MD` is shown as active. When focus is in the find

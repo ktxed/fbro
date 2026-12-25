@@ -1080,6 +1080,15 @@ export interface ViewerFindMatch {
   lineNumber: number;
 }
 
+export interface ViewerMetadataResult {
+  type: "ViewerMetadataResult";
+  timestamp: number;
+  requestId: string;
+  entries: { directory: string; name: string; value: string }[];
+  gps: [number, number] | null;
+  error: string | null;
+}
+
 export interface ViewerFindResultsMessage {
   type: "ViewerFindResults";
   timestamp: number;
@@ -1594,6 +1603,7 @@ export type BEMessage =
   | ErrorMessage
   | QuitConfirmRequiredMessage
   | FileChunkMessage
+  | ViewerMetadataResult
   | ViewerFindResultsMessage
   | MarkdownPreviewMessage
   | RenameOkMessage

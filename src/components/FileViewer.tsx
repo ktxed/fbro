@@ -4,6 +4,7 @@ import { MnemonicLabel } from "./MnemonicLabel";
 import { resolveWsUrl, WsClient } from "../ws/client";
 import type { BEMessage, FileChunkMessage, MarkdownPreviewMessage, ViewerFileChangedMessage, ViewerFindMatch, ViewerFindResultsMessage, StateSnapshotMessage, StatePatchMessage } from "../ws/types";
 import { applyZoom, nextZoomSize, DEFAULT_FONT_SIZE } from "../utils/zoom";
+import { MediaInfo } from "../viewers/MediaInfo";
 import { ImageViewer, IMAGE_LIMIT } from "../viewers/ImageViewer";
 import { hexDecode, detectBinary } from "../viewers/utils";
 import { ViewerLoading } from "../viewers/ViewerLoading";
@@ -100,6 +101,8 @@ export function sourceLineOffset(scroller: HTMLElement, line: number): number | 
   return null;
 }
 
+type InfoState = { visible: boolean; advanced: boolean };
+
 export interface FileViewerProps {
   ref?: Ref<FileViewerHandle>;
   path: string;
@@ -116,6 +119,7 @@ export interface FileViewerProps {
   fsToken?: string;
   imageLimit?: number;
   enableHeic2any?: boolean;
+  infoState?: [InfoState, React.Dispatch<React.SetStateAction<InfoState>>];
   presentation?: "full" | "quick";
   blocked?: boolean;
   onClose: (client: WsClient | null) => void;
@@ -335,7 +339,7 @@ function highlightLine(
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialFontSize = DEFAULT_FONT_SIZE, initialColorScheme, initialColorSchemeCatalog, initialFindQuery, fsPort, fsToken, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
+export function FileViewer({ infoState, ref, path: initPath, sourceId: initSourceId, filename: initFilename, panelId, isLocal, nativeFileSize, initialFontSize = DEFAULT_FONT_SIZE, initialColorScheme, initialColorSchemeCatalog, initialFindQuery, fsPort, fsToken, imageLimit = IMAGE_LIMIT, enableHeic2any = false, presentation = "full", blocked = false, onClose, onMaximize, onTitleChange }: FileViewerProps) {
   const quick = presentation === "quick";
   const mermaidId = useId().replace(/:/g, "");
   const effectiveImageLimit = imageLimit;
@@ -464,6 +468,17 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
   largeFindMatchesRef.current = largeFindMatches;
   const effectiveMode: ViewMode = useDirect ? "image" : (mode ?? "text");
   const isImageMode = effectiveMode === "image";
+  const localInfo = useState({ visible: false, advanced: false });
+  const [info, setInfo] = infoState ?? localInfo;
+  const [connectedClient, setConnectedClient] = useState<WsClient | null>(null);
+  const canShowInfo = isImageMode && !error && !navError && !pendingNavigation &&
+    ((useDirect && isVideoExt(curFilename)) || ((useDirect || !!buffer) &&
+      isImageExt(curFilename, heicEnabledRef.current) && (fileSize ?? 0) <= effectiveImageLimit));
+  const toggleAdvanced = useCallback(() => setInfo(prev => ({ ...prev, advanced: !prev.advanced })), [setInfo]);
+  const infoHint = canShowInfo ? (info.visible ? "I hide info · " : "I info · ") : "";
+  const mediaInfo = canShowInfo && info.visible && <MediaInfo
+    key={JSON.stringify([curSourceId, curPath])} client={connectedClient} sourceId={curSourceId}
+    path={curPath} filename={curFilename} advanced={info.advanced} toggle={toggleAdvanced} quick={quick} />;
 
   function switchMode(newMode: ViewMode) {
     if (newMode === "image" && canDirect) {
@@ -697,6 +712,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
       };
 
       client.onConnected = () => {
+        setConnectedClient(client);
         setError(null);
         if (httpInitDoneRef.current) {
           // The HTTP fast path supplies raw bytes only. Markdown must still
@@ -1045,6 +1061,24 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
       // listener runs before React's delegated handler, so leave input keys to it.
       if (inFind) return;
 
+      if (canShowInfo && !ctrl && !e.altKey && !e.shiftKey) {
+        const plainInfo = isLetterKey(e, "i");
+        if (plainInfo || (info.visible && (isLetterKey(e, "a") || isLetterKey(e, "c") || e.key === "Escape"))) {
+          e.preventDefault();
+          if (e.repeat) return;
+          if (plainInfo) setInfo(prev => ({ ...prev, visible: !prev.visible }));
+          else if (e.key === "Escape") setInfo({ advanced: false, visible: info.advanced });
+          else if (isLetterKey(e, "a")) rootRef.current?.querySelector<HTMLButtonElement>('.media-info [aria-keyshortcuts="A"]')?.click();
+          else rootRef.current?.querySelector<HTMLButtonElement>('.media-info [aria-keyshortcuts="C"]')?.click();
+          return;
+        }
+        if (target?.closest(".media-info__scroll") &&
+          ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(e.key)) {
+          e.stopPropagation();
+          return;
+        }
+      }
+
       if (!quick && findOpenRef.current && e.key === "Enter" && !ctrl && !e.altKey) {
         e.preventDefault();
         e.shiftKey ? findPrev() : findNext();
@@ -1219,7 +1253,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
     };
     root?.addEventListener("keydown", ownedHandler);
     return () => root?.removeEventListener("keydown", ownedHandler);
-  }, [isSmall, fileSize, maxTopLine, vpLines, scrollByLines, requestChunk, quick, effectiveMode, dosMode, markdownMode, findNext, findPrev, isImageMode]);
+  }, [info, setInfo, canShowInfo, isSmall, fileSize, maxTopLine, vpLines, scrollByLines, requestChunk, quick, effectiveMode, dosMode, markdownMode, findNext, findPrev, isImageMode]);
 
   // Copy: only textual file contents (never chrome). Wrap mode re-joins lines.
   useEffect(() => {
@@ -1228,6 +1262,8 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
       if (selectionInEditable(sel)) return;
+      const metadata = rootRef.current.querySelector(".media-info__scroll");
+      if (metadata?.contains(sel.anchorNode) && metadata.contains(sel.focusNode)) return;
 
       const root = contentRef.current;
       const anchorIn = !!(root && sel.anchorNode && root.contains(sel.anchorNode));
@@ -1257,6 +1293,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
     const el = bodyRef.current;
     if (!el) return;
     const handler = (e: WheelEvent) => {
+      if (e.target instanceof Element && e.target.closest(".media-info")) return;
       e.preventDefault();
       const deltaLines = Math.round(e.deltaY / LINE_H) || (e.deltaY > 0 ? 1 : -1);
       scrollByLines(deltaLines);
@@ -1594,6 +1631,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
           </div>
         </div>}
         <div className="viewer__body" ref={bodyRef}>
+          {mediaInfo}
           {pendingNavigation > 0 && <ViewerLoading />}
           {error && <div className="viewer__error" role="alert">{error}</div>}
           {navError ? (
@@ -1608,7 +1646,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
           )}
         </div>
         {!quick && <div className="viewer__status">
-          <span className="viewer__status-nav">j/k next/prev file · M maximize · Esc close</span>
+          <span className="viewer__status-nav">{infoHint}j/k next/prev file · M maximize · Esc close</span>
         </div>}
       </div>
     );
@@ -1708,6 +1746,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
       )}
 
       <div className="viewer__body" ref={bodyRef}>
+        {mediaInfo}
         {pendingNavigation > 0 && <ViewerLoading />}
         {loading && !buffer && <div className="viewer__loading">Loading…</div>}
         {error && <div className="viewer__error">{error}</div>}
@@ -1834,7 +1873,7 @@ export function FileViewer({ ref, path: initPath, sourceId: initSourceId, filena
             const editHint = canEdit ? " · e/F4 edit" : "";
             const markdownHint = isMdExt(curFilename) ? " · 4 md" : "";
             if (expandedMermaid) return "wheel/+/- zoom · drag/arrows pan · 0 fit · M maximize · Esc back";
-            if (isImageMode) return `z zoom · j/k next/prev file · 1 text · 2 image · 3 hex${markdownHint} · M maximize${editHint}`;
+            if (isImageMode) return `${infoHint}z zoom · j/k next/prev file · 1 text · 2 image · 3 hex${markdownHint} · M maximize${editHint}`;
             if (effectiveMode === "text") return `↑↓ ←→ PgDn/PgUp scroll · j/k next/prev · 1 text · 2 image · 3 hex${markdownHint} · M maximize · s dos · w wrap · f find${editHint}`;
             return `↑↓ ←→ PgDn/PgUp scroll · j/k next/prev file · 1 text · 2 image · 3 hex${markdownHint} · M maximize${editHint}`;
           })()}

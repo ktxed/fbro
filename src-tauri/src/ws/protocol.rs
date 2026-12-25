@@ -117,6 +117,14 @@ pub enum ServerMessage {
         #[serde(rename = "fileSize", skip_serializing_if = "Option::is_none")]
         file_size: Option<u64>,
     },
+    ViewerMetadataResult {
+        timestamp: u64,
+        #[serde(rename = "requestId")]
+        request_id: String,
+        entries: Vec<MediaTag>,
+        gps: Option<[f64; 2]>,
+        error: Option<String>,
+    },
     ViewerFindResults {
         timestamp: u64,
         #[serde(rename = "requestId")]
@@ -1615,3 +1623,10 @@ pub enum ViewerTargetSchema {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct CommandBindingConflictSchema { pub command_id: String, pub title: String, pub modes: Vec<String> }
+
+#[derive(Serialize, Clone, Debug)]
+pub struct MediaTag {
+    pub directory: String,
+    pub name: String,
+    pub value: String,
+}

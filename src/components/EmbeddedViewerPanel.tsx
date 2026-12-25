@@ -30,6 +30,7 @@ interface Props {
 export function EmbeddedViewerPanel({ ref, panelId, sourcePanelId, state, client, blocked, onClose }: Props) {
   const [target, setTarget] = useState<ViewerTarget | { kind: "loading" }>({ kind: "loading" });
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const infoState = useState({ visible: false, advanced: false });
   const viewerRef = useRef<FileViewerHandle | null>(null);
   const contentHandoffRef = useRef(false);
   const [contentRequestId, setContentRequestId] = useState("");
@@ -206,7 +207,7 @@ export function EmbeddedViewerPanel({ ref, panelId, sourcePanelId, state, client
         if (!focused && !blocked) client.sendIntent("SwitchFocus", undefined, { to: panelId });
       }}>
       <div className="embedded-viewer__content">
-        {file ? <FileViewer key={fileKey} ref={viewerRef}
+        {file ? <FileViewer key={fileKey} ref={viewerRef} infoState={infoState}
           path={file.path} sourceId={file.sourceId} filename={file.filename}
           panelId={sourcePanelId} isLocal={file.isLocal} nativeFileSize={file.fileSize}
           fsPort={state.fileServerPort} fsToken={state.fileServerToken} imageLimit={imageLimit} enableHeic2any={enableHeic2any}

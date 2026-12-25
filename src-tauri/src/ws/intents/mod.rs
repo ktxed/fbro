@@ -174,6 +174,7 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         | "ViewerOpenFile"
         | "ResolveViewerFile"
         | "ReadFileChunk"
+        | "GetViewerMetadata"
         | "FindInViewerFile"
         | "SetEmbeddedViewerActive"
         | "OpenInPlayer" => viewer::handle(name, args, ctx).await,

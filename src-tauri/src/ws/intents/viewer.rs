@@ -62,6 +62,7 @@ pub(crate) async fn handle(name: &str, args: &Value, ctx: &mut IntentContext<'_>
         "ViewerNavigate" => viewer_navigate(args, ctx).await,
         "ViewerOpenFile" => viewer_open_file(args, ctx).await,
         "ReadFileChunk" => read_file_chunk(args, ctx).await,
+        "GetViewerMetadata" => metadata::handle(args, ctx).await,
         "FindInViewerFile" => find_in_viewer_file(args, ctx).await,
         "SetEmbeddedViewerActive" => set_embedded_viewer_active(args, ctx).await,
         "OpenInPlayer" => open_in_player(args, ctx).await,
@@ -1352,13 +1353,9 @@ async fn send_markdown_preview(
     }
 }
 
-async fn find_in_viewer_file(args: &Value, ctx: &mut IntentContext<'_>) {
-    let request_id = arg_str(args, "requestId").unwrap_or("").to_string();
-    let source_id = arg_str(args, "sourceId").unwrap_or("").to_string();
-    let path = arg_str(args, "path").unwrap_or("").to_string();
-    let query = arg_str(args, "query").unwrap_or("").as_bytes().to_vec();
-    if request_id.is_empty() || path.is_empty() || query.is_empty() { return; }
+mod metadata;
 
+async fn viewer_reader(source_id: String, path: String, ctx: &IntentContext<'_>) -> (Option<Arc<dyn VfsDriver>>, String) {
     // Search-result sources are references to files owned by another driver.
     // Resolve them exactly as ReadFileChunk does so find works from those views.
     let (effective_source_id, effective_path) = if is_search_source(&source_id) {
@@ -1385,6 +1382,17 @@ async fn find_in_viewer_file(args: &Value, ctx: &mut IntentContext<'_>) {
         let state = ctx.state.lock().await;
         state.drivers.get(&effective_source_id).cloned()
     };
+    (driver, effective_path)
+}
+
+async fn find_in_viewer_file(args: &Value, ctx: &mut IntentContext<'_>) {
+    let request_id = arg_str(args, "requestId").unwrap_or("").to_string();
+    let source_id = arg_str(args, "sourceId").unwrap_or("").to_string();
+    let path = arg_str(args, "path").unwrap_or("").to_string();
+    let query = arg_str(args, "query").unwrap_or("").as_bytes().to_vec();
+    if request_id.is_empty() || path.is_empty() || query.is_empty() { return; }
+
+    let (driver, effective_path) = viewer_reader(source_id, path.clone(), ctx).await;
     let tx = ctx.tx.clone();
     tokio::spawn(async move {
         let result = match driver {
