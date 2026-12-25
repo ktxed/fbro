@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { composeFiles, hostPath } from "../smoke/config.mjs";
-import { clickContextMenuItem, clickEntry, clickSource, goToPanelPath, pressPanelKey, setTextInputValue, terminalToolbarBox, waitForMainWindow } from "../smoke/browser.mjs";
+import { clickContextMenuItem, clickEntry, clickSource, goToPanelPath, pressPanelKey, pressWindowKey, setTextInputValue, terminalToolbarBox, waitForMainWindow } from "../smoke/browser.mjs";
 import { sleep, waitFor } from "../smoke/wait.mjs";
 import { demo } from "./fixture.mjs";
 import { shot } from "./shot.mjs";
@@ -125,6 +125,21 @@ async function prepare(browser, observer) {
   await focusPanel(browser, "left");
 }
 
+async function captureExplorer(browser, command, readySelector, scene) {
+  await pressWindowKey(browser, "p", { ctrl: true, shift: true });
+  await browser.$('[data-modal-id="command-palette"] input').waitForDisplayed();
+  await browser.keys(command.split(""));
+  await browser.keys("Enter");
+  await browser.$(readySelector).waitForDisplayed({ timeout: 20_000 });
+  try {
+    await shot(browser, scene);
+  } finally {
+    const panelId = await browser.execute(selector => document.querySelector(selector).closest(".panel").dataset.panelId, readySelector);
+    await pressPanelKey(browser, panelId, "w", { ctrl: true });
+    await browser.$(readySelector).waitForExist({ reverse: true });
+  }
+}
+
 export const scenes = {
   // get-started/first-launch, index
   "first-launch": async (browser, observer) => {
@@ -192,6 +207,39 @@ export const scenes = {
       await browser.url(mainUrl);
       await waitForMainWindow(browser, "docs: back to main");
     }
+  },
+
+  "viewer-exif": async (browser, observer) => {
+    await prepare(browser, observer);
+    const mainUrl = (await browser.getUrl()).split("?")[0];
+    const name = "lakeside.jpg";
+    const file = `${demo.geotagged}/${name}`;
+    const params = new URLSearchParams({ viewer: "1", path: file, source: observer.state.panels.left.sourceId,
+      name, label: "main", panel: "left", local: "1",
+      size: String(fs.statSync(hostPath(file)).size), fsport: String(observer.state.fileServerPort) });
+    try {
+      await browser.url(`${mainUrl}?${params}`);
+      await browser.$(".viewer__filename").waitForDisplayed();
+      await browser.keys("i");
+      await waitFor(() => browser.execute(() => document.querySelector(".media-info")?.textContent.includes("°")),
+        { label: "EXIF overlay with GPS" });
+      await shot(browser, "viewer-exif");
+    } finally {
+      await browser.url(mainUrl);
+      await waitForMainWindow(browser, "docs: back to main");
+    }
+  },
+
+  "disk-space-explorer": async (browser, observer) => {
+    await prepare(browser, observer);
+    await navigate(browser, observer, "left", demo.root);
+    await captureExplorer(browser, "disk space", ".disk-map", "disk-space-explorer");
+  },
+
+  "geo-grid": async (browser, observer) => {
+    await prepare(browser, observer);
+    await navigate(browser, observer, "left", demo.geotagged);
+    await captureExplorer(browser, "geo grid", ".geo-pin", "geo-grid");
   },
 
   // using/sorting-filtering

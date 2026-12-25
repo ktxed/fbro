@@ -1,6 +1,6 @@
 ---
 title: Sorting & filtering
-description: Sort a listing, narrow it down with a filter, and show or hide hidden files.
+description: Sort a listing, narrow it down with a filter, show or hide hidden files, and exclude names from File Search.
 ---
 
 import Shortcut from "../../../components/Shortcut.astro";
@@ -45,6 +45,18 @@ The footer shows the active filter as `/pattern/`. Press
 <Shortcut id="panel.filter.open" /> again to change it.
 
 <Screenshot name="filter" alt="A listing narrowed by the filter text md, with the filter field open and /md/ shown in the footer" />
+
+## Exclude files and folders from File Search
+
+Open **File Search** with <Shortcut id="app.search" />. Turn on **Ignore**
+beside **File name** and enter wildcard names separated by semicolons, such as
+`node_modules;.git;*.tmp`. Matching ignores case. Use `*` for any number of
+characters and `?` for one character.
+
+Search omits matching files and skips matching folders and their contents.
+The folders you choose as search roots are always searched. fbro remembers the
+last ignore list used in a search. Use the reset button beside the list to
+restore the built-in patterns.
 
 ## Hidden files
 

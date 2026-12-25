@@ -25,6 +25,12 @@ It picks a renderer from the file type, and you can switch to another.
 
 Very large files open quickly too: text is loaded in pieces as you scroll.
 
+## Open unsupported video in an external player
+
+If the viewer cannot play a video and offers **Play in mpv/VLC**, choose that
+button or press <kbd>P</kbd>. fbro uses mpv if installed, or VLC if available.
+For video on a paired fbro, the external player streams the file.
+
 ## Viewer keys
 
 These keys work inside the viewer window. Letters follow the key's position, so
@@ -57,6 +63,8 @@ When the viewer closes, focus returns to the panel you opened it from.
 Press <kbd>I</kbd> to show or hide camera settings, capture time, dimensions
 and GPS coordinates when available. Videos can also show recording duration.
 The overlay follows you through the folder and leaves playback running.
+
+<Screenshot name="viewer-exif" alt="The viewer showing a landscape photo with its GPS coordinates in the metadata overlay" />
 
 - **Show all** (<kbd>A</kbd>) switches between the summary and all readable tags.
   Press <kbd>Tab</kbd> to focus the list and use the arrow or page keys to scroll.

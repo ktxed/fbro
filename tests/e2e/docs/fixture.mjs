@@ -9,6 +9,7 @@ import { backendPath, hostPath } from "../smoke/config.mjs";
 export const demo = {
   root: backendPath("a", "demo"),
   website: backendPath("a", "demo", "website"),
+  geotagged: backendPath("a", "demo", "lakeside"),
   photos: backendPath("a", "demo", "photos"),
   backup: backendPath("a", "demo", "backup"),
   backupOctober: backendPath("a", "demo", "backup", "website-2026-10"),
@@ -147,6 +148,19 @@ export async function createDemoFixture(browser) {
   fs.mkdirSync(big, { recursive: true });
   fs.closeSync(fs.openSync(path.join(big, "footage-2026.mov"), "w"));
   fs.truncateSync(path.join(big, "footage-2026.mov"), 6 * 1024 ** 3);
+
+  const lakeside = hostPath(demo.geotagged);
+  fs.mkdirSync(lakeside);
+  // Reuse the smoke fixture's GPS EXIF segment on a full-size demo image.
+  const tagged = fs.readFileSync(new URL("../smoke/fixtures/geo.jpg", import.meta.url));
+  const exif = tagged.subarray(2, 4 + tagged.readUInt16BE(4));
+  const landscape = fs.readFileSync(path.join(root, "photos", "IMG_0412.jpg"));
+  fs.writeFileSync(path.join(lakeside, "lakeside.jpg"),
+    Buffer.concat([landscape.subarray(0, 2), exif, landscape.subarray(2)]));
+  const video = fs.readFileSync(new URL("../smoke/fixtures/geo.mov", import.meta.url));
+  fs.writeFileSync(path.join(lakeside, "shoreline.mov"), video);
+  video.write("+45.9850+009.2500/", video.indexOf("+45.9833+009.2500/"), "ascii");
+  fs.writeFileSync(path.join(lakeside, "lakeside-walk.mov"), video);
 
   // Timestamps last, children before their folders.
   const all = [];
