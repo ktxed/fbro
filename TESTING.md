@@ -117,7 +117,7 @@ FBRO_E2E_REMOTE_ONLY=1 GDK_BACKEND=wayland npm run e2e:smoke:local_debug
 | --- | --- |
 | `FBRO_E2E_FOCUS_ONLY=1` | Focus handoffs and modal ownership |
 | `FBRO_E2E_EDITOR_ONLY=1` | Built-in editor tabs and notes |
-| `FBRO_E2E_TABS_ONLY=1` | Mouse tab reordering, overflow scrolling, terminal ownership, cancellation, active-tab/focus preservation, tab click/close behavior, and the tab and breadcrumb context menus |
+| `FBRO_E2E_TABS_ONLY=1` | Mouse tab reordering with wide labels, edge scrolling, terminal ownership, cancellation, active-tab/focus preservation, tab and breadcrumb context menus, and Disk Space Explorer |
 | `FBRO_E2E_TAB_LIST_ONLY=1` | Searchable tab list: overflow count button, registry chord, palette entry, inert panel shortcuts while filtering, arrow/Enter switching, the jumped-to last chip revealed clear of the strip's edge fade, `Right` arming a row's `×` and `Left` or a list arrow handing focus back to the field, Enter and Delete close, which tab stays visible, focus return |
 | `FBRO_E2E_TERMINAL_TOOLBAR_ONLY=1` | Embedded terminal action toolbar: reveal, fade, pointer approach, and the maximize/promote chords from inside the terminal |
 | `FBRO_E2E_BOOKMARKS_ONLY=1` | Current-folder initial focus, cyclic Up/Down navigation, Home/End, keyboard creation/removal, focus, and list sizing |

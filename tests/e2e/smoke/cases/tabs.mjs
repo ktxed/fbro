@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { pressWindowKey } from "../browser.mjs";
+import fs from "node:fs";
+import { backendPath, hostPath } from "../config.mjs";
+import { goToPanelPath, pressWindowKey } from "../browser.mjs";
 import { waitFor } from "../wait.mjs";
 
 const bar = '[data-testid="panel-tabs-left"]';
@@ -38,6 +40,12 @@ async function release(browser) {
 }
 
 export async function runTabsFlow(browser, observer) {
+  // Match the wide labels inherited from the preceding file-operation flow.
+  if (process.env.FBRO_E2E_TABS_ONLY === "1") {
+    const folder = backendPath("a", "src", "file-op-errors");
+    fs.mkdirSync(hostPath(folder + "/tree"), { recursive: true });
+    await goToPanelPath(browser, observer, "left", folder);
+  }
   const original = await snapshot(observer);
   const originalIds = [...original.tabPanelIds];
   const originalActive = original.activePanelId;
@@ -59,6 +67,25 @@ export async function runTabsFlow(browser, observer) {
     created.push(id);
     await browser.$(chip(id)).waitForExist();
     return id;
+  };
+  const dragToEdge = async (source, side) => {
+    const { from, to } = await browser.execute((bar, selector, side) => {
+      const list = document.querySelector(bar + " .panel__tabs-list");
+      const label = document.querySelector(selector + " .panel__tab-label");
+      const bounds = list.getBoundingClientRect();
+      const rect = label.getBoundingClientRect();
+      const from = { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+      if (!label.contains(document.elementFromPoint(from.x, from.y))) throw new Error("Drag source is obscured: " + selector);
+      const x = side === "left" ? Math.ceil(bounds.left + 3) : Math.floor(bounds.right - 3);
+      return { from, to: { x, y: Math.round(bounds.top + bounds.height / 2) } };
+    }, bar, chip(source), side);
+    await startDrag(browser, from, to);
+    await waitFor(() => browser.execute((bar, side, source) => {
+      const list = document.querySelector(bar + " .panel__tabs-list");
+      const dragged = list.querySelector(".panel__tab--dragging");
+      if (dragged?.dataset.tabPanelId !== source || !list.querySelector('[data-testid="tab-drop-marker"]')) return false;
+      return side === "left" ? list.scrollLeft <= 1 : list.scrollLeft >= list.scrollWidth - list.clientWidth - 1;
+    }, bar, side, source), { label: `drag ${source} to ${side} edge with visible drop marker` });
   };
   const reorder = async (source, target, fraction = 0.1) => {
     const previous = [...(await snapshot(observer)).tabPanelIds];
@@ -158,7 +185,11 @@ export async function runTabsFlow(browser, observer) {
       { label: "terminal owns keyboard focus" });
     await browser.execute(() => { document.activeElement.dataset.tabReorderOpener = "terminal"; });
     const terminalStart = [...(await snapshot(observer)).tabPanelIds];
-    await reorder(terminal, originalIds[0]);
+    // Revealing the promoted terminal can scroll the first tab out of the
+    // strip. Drag to the visible left edge and let the strip scroll back.
+    await dragToEdge(terminal, "left");
+    await expectOrder(terminalStart);
+    await release(browser);
     await expectOrder([terminal, ...terminalStart.filter((id) => id !== terminal)]);
     assert.equal((await snapshot(observer)).activePanelId, terminal);
     assert.equal(observer.state.panels[terminal].terminalSessionId, sessionId);
@@ -176,20 +207,13 @@ export async function runTabsFlow(browser, observer) {
     await startDrag(browser, await point(browser, `${chip(originalIds[0])} .panel__tab-label`), { x: 500, y: 300 });
     await release(browser);
     await browser.$(`${bar} [aria-label="Scroll tabs right"]`).click();
-    await waitFor(() => browser.execute((selector) => document.querySelector(`${selector} .panel__tabs-list`).scrollLeft > 0, bar),
-      { label: "fresh arrow click after cancelled tab drag" });
-    await browser.execute((selector) => { document.querySelector(`${selector} .panel__tabs-list`).scrollLeft = 0; }, bar);
-    const edge = await browser.execute((selector) => {
-      const list = document.querySelector(`${selector} .panel__tabs-list`);
-      const r = list.getBoundingClientRect();
-      if (list.scrollWidth <= list.clientWidth) throw new Error("fixture tabs must overflow");
-      return { x: Math.floor(r.right - 3), y: Math.round(r.top + r.height / 2) };
-    }, bar);
-    await startDrag(browser, await point(browser, `${chip(originalIds[0])} .panel__tab-label`), edge);
+    // Wait for the complete 80px smooth scroll before resetting the strip.
     await waitFor(() => browser.execute((selector) => {
-      const list = document.querySelector(`${selector} .panel__tabs-list`);
-      return list.scrollLeft >= list.scrollWidth - list.clientWidth - 1;
-    }, bar), { label: "tab drag edge scroll reaches last tab" });
+      const list = document.querySelector(selector + " .panel__tabs-list");
+      return list.scrollLeft >= 79;
+    }, bar), { label: "fresh arrow click after cancelled tab drag" });
+    await browser.execute((selector) => { document.querySelector(selector + " .panel__tabs-list").scrollLeft = 0; }, bar);
+    await dragToEdge(originalIds[0], "right");
     await release(browser);
     await expectOrder([...overflowOrder.filter((id) => id !== originalIds[0]), originalIds[0]]);
     // Restore original position before removing the overflow fixtures.
