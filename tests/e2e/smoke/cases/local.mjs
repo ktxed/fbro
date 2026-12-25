@@ -698,7 +698,7 @@ export async function verifyBookmarksKeyboardNavigation(browser, observer, aSrc,
   await goToPanelPath(browser, observer, "left", restorePath);
 }
 
-async function verifyInlinePreviewNavigation(browser, observer, aSrc, restorePath) {
+export async function verifyInlinePreviewNavigation(browser, observer, aSrc = backendPath("a", "src"), restorePath = aSrc) {
   const fixturePath = path.posix.join(aSrc, "inline-preview-navigation");
   const hostFixturePath = hostPath(fixturePath);
   fs.mkdirSync(hostFixturePath, { recursive: true });

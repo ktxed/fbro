@@ -141,6 +141,9 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
   breadcrumb) is mouse-opened only — no binding yet. Once open it behaves like
   the source menu: it owns arrows, Home/End, Enter, and Escape, and closing it
   returns focus to the panel listing that held it.
+- Up/Down from an open [inline preview](inline-operations.md) returns focus
+  to the listing. The preview follows the backend cursor through adjacent
+  images until a non-previewable row or another navigation action closes it.
 - Enter and ArrowRight on a local directory symlink open its resolved target
   as a panel location. F3 on a local file symlink views the target file; a
   broken symlink reports an error instead of opening a viewer.

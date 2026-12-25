@@ -30,7 +30,7 @@ import { runHashCheckFlow } from "./cases/hash-check.mjs";
 import { runGlobalSelectionFlow } from "./cases/global-selection.mjs";
 import { runGitFlow } from "./cases/git.mjs";
 import { runGitInitFlow } from "./cases/git-init.mjs";
-import { runLiveAnchorFlow, runLocalFlow, runSymlinkNavigationFlow, verifyBookmarksKeyboardNavigation } from "./cases/local.mjs";
+import { verifyInlinePreviewNavigation, runLiveAnchorFlow, runLocalFlow, runSymlinkNavigationFlow, verifyBookmarksKeyboardNavigation } from "./cases/local.mjs";
 import { runFileOpErrorsFlow } from "./cases/file-op-errors.mjs";
 import { runPanelSelectionFlow } from "./cases/panel-selection.mjs";
 import { runSelectionMaskFlow } from "./cases/selection-mask.mjs";
@@ -84,6 +84,10 @@ async function main() {
     observerA = new FbroObserver("fbro-a", wsUrls.a);
     await observerA.connect();
 
+    if (process.env.FBRO_E2E_INLINE_PREVIEW_ONLY === "1") {
+      for (let i = 0; i < 10; i++) await verifyInlinePreviewNavigation(browserA, observerA);
+      return;
+    }
     if (process.env.FBRO_E2E_LIVE_ANCHOR_ONLY === "1") {
       await runLiveAnchorFlow(browserA, observerA);
       return;

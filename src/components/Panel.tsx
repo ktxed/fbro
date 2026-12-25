@@ -907,8 +907,7 @@ export function Panel({
   const focusDivRef = useRef<HTMLDivElement>(null);
   const previewTooltipRef = useRef<TooltipRefProps | null>(null);
   const previewContinuationRef = useRef<PreviewContinuation | null>(null);
-  const previewReanchorFrameRef = useRef<number | null>(null);
-  const previewReanchorPendingRef = useRef(false);
+  const [previewAnchor, setPreviewAnchor] = useState<number | null>(null);
   const [previewContinuationActive, setPreviewContinuationActive] = useState(false);
   const restoreInlineStageFocusRef = useRef(false);
   const bookmarkBtnRef = useRef<HTMLButtonElement>(null);
@@ -948,11 +947,7 @@ export function Panel({
 
   const cancelPreviewContinuation = useCallback((closeTooltip = true) => {
     previewContinuationRef.current = null;
-    previewReanchorPendingRef.current = false;
-    if (previewReanchorFrameRef.current !== null) {
-      cancelAnimationFrame(previewReanchorFrameRef.current);
-      previewReanchorFrameRef.current = null;
-    }
+    setPreviewAnchor(null);
     setPreviewContinuationActive(false);
     if (closeTooltip) previewTooltipRef.current?.close();
   }, []);
@@ -980,7 +975,6 @@ export function Panel({
       return;
     }
     continuation.queuedTargets.push(targetCursor);
-    previewReanchorPendingRef.current = true;
   }, [cancelPreviewContinuation, panel.cursor, previewAvailableAt]);
 
   useEffect(() => {
@@ -1022,29 +1016,11 @@ export function Panel({
 
     continuation.acknowledgedCursor = panel.cursor;
     continuation.queuedTargets.splice(0, targetIndex + 1);
-    if (previewReanchorFrameRef.current !== null) cancelAnimationFrame(previewReanchorFrameRef.current);
-    previewReanchorFrameRef.current = requestAnimationFrame(() => {
-      previewReanchorFrameRef.current = null;
-      const button = listRef.current?.querySelector<HTMLButtonElement>(
-        `[data-abs-index="${panel.cursor}"] [data-inline-operation="file.preview"]`,
-      );
-      const url = button?.getAttribute("data-preview-url");
-      if (!button || !url) {
-        cancelPreviewContinuation();
-        return;
-      }
-      const name = button.getAttribute("data-preview-name") ?? "File preview";
-      const panelSelector = CSS.escape(`panel-${panelId}`);
-      previewTooltipRef.current?.open({
-        anchorSelect: `[data-testid="${panelSelector}"] [data-abs-index="${panel.cursor}"] [data-inline-operation="file.preview"]`,
-        content: <PreviewTooltipImage key={url} url={url} name={name} />,
-      });
-    });
-  }, [cancelPreviewContinuation, panel.cursor, panelId, previewAvailableAt]);
-
-  useEffect(() => () => {
-    if (previewReanchorFrameRef.current !== null) cancelAnimationFrame(previewReanchorFrameRef.current);
-  }, []);
+    // Removing the old row makes react-tooltip close its active anchor.
+    // Give each acknowledged target its own instance so that cleanup cannot
+    // close the next preview. Its selector also follows virtual row mounts.
+    setPreviewAnchor(panel.cursor);
+  }, [cancelPreviewContinuation, panel.cursor, previewAvailableAt]);
 
   const closeGitModal = useCallback(() => {
     setGitOpen(false);
@@ -3109,7 +3085,11 @@ export function Panel({
       <Tooltip id={`git-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
       <Tooltip id={`file-inline-actions-${panelId}`} className="panel__git-tooltip panel__git-icon-tooltip" delayShow={180} place="bottom" border="1px solid var(--border-focus)" arrowColor="var(--bg-elev)" openEvents={TOOLTIP_OPEN_EVENTS} />
       <Tooltip
+        key={previewAnchor ?? "automatic"}
         ref={previewTooltipRef}
+        defaultIsOpen={previewAnchor !== null}
+        anchorSelect={previewAnchor === null ? undefined :
+          `[data-testid="panel-${CSS.escape(panelId)}"] [data-abs-index="${previewAnchor}"] [data-inline-operation="file.preview"]`}
         openEvents={TOOLTIP_OPEN_EVENTS}
         id={`file-inline-preview-${panelId}`}
         className="panel__file-preview-tooltip"
@@ -3119,11 +3099,8 @@ export function Panel({
         arrowColor="var(--bg-elev)"
         opacity={1}
         globalCloseEvents={{ escape: true }}
-        afterShow={() => {
-          previewReanchorPendingRef.current = false;
-        }}
         afterHide={() => {
-          if (!previewReanchorPendingRef.current && !previewTooltipRef.current?.isOpen) {
+          if (!previewContinuationRef.current?.queuedTargets.length && !previewTooltipRef.current?.isOpen) {
             cancelPreviewContinuation(false);
           }
         }}

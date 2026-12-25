@@ -93,6 +93,8 @@ values with plural menu labels for a selection.
   panel navigation. If the Preview tooltip is open, adjacent Up/Down navigation
   keeps it open across consecutive previewable images, re-anchors it to the new
   cursor row, and shows the loading throbber until the new thumbnail is ready.
+  Each backend-confirmed cursor gets its own tooltip instance so removal of
+  the previous row cannot dismiss the new preview. Focus stays on the listing.
   Reaching a non-previewable entry or using any other navigation closes it.
 - Pointer events on a choice must not select, open, or drag the underlying row.
 - Destructive operations retain their normal confirmation rules. Only an
