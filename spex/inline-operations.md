@@ -106,6 +106,6 @@ interaction rules should remain in those broader surfaces.
 
 ## Disk Space Explorer
 
-Each row uses the shared operation buttons for Go to and Delete. Both act on
+Only real rows use the shared operation buttons for Go to and Delete. Virtual groups have no file actions. Both act on
 that specific row regardless of marks. Go to navigates the opposite listing
 with a cursor hint. Delete uses the standard file operation confirmation.

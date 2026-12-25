@@ -213,8 +213,10 @@ async fn handle_connection(
         (None, vec![], false)
     };
 
+    let mut disk_pages = crate::jobs::disk::PageCache::default();
     if let Some(mut snapshot) = snapshot {
         if let ServerMessage::StateSnapshot { domains, .. } = &mut snapshot {
+            disk_pages.reset(&domains.panels);
             domains.notifications = notification_snapshot;
         }
         let _ = send_msg(&mut ws_tx, &snapshot).await;
@@ -429,6 +431,7 @@ async fn handle_connection(
                 };
                 if is_state_client {
                     if let ServerMessage::StateSnapshot { domains, .. } = &mut msg {
+                        disk_pages.reset(&domains.panels);
                         let updates = notification_updates_before_snapshot(
                             &notifications, &mut domains.notifications, &mut notification_rx,
                             &mut notification_delivered_version,
@@ -440,10 +443,11 @@ async fn handle_connection(
                         }
                     }
                 }
-                if let ServerMessage::StatePatch { ref domain, ref entity_id, ref patch, version, .. } = msg {
+                if let ServerMessage::StatePatch { ref domain, ref entity_id, ref mut patch, version, .. } = msg {
                     if domain == "panels" {
                         if let Some(panel_id) = entity_id {
                             update_panel_from_patch(&state, panel_id, patch, version).await;
+                            disk_pages.attach(&state, panel_id, patch).await;
                         }
                     }
                 }

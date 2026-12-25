@@ -1280,9 +1280,19 @@ version is not newer. Dispatch and all labels consume this same registry.
 `panel.tab.new` accepts `source: "disk"` for a local filesystem listing.
 The backend resolves the single marked directory or current path and creates
 a listing with `viewMode: "disk"`. Its ready patch includes directory sizes
-in `totalSize`. For windowed levels, `diskEntries` carries the first 200 ranked
-entries independently of the scroll window. Full listings and snapshots use
-`entries` directly. The map groups leftover bytes into Other.
+in `totalSize`. Disk patches and snapshots carry `diskView` with mode,
+revision, trail, count, total, per-category byte mix, groups (name, count,
+size, mix) and display order. In grouped views indices below entries.length
+are real, higher indices address groups starting at entries.length.
+An empty order means ordinary entry order. The panel intent `SetDiskView`
+takes panelEpoch and revision plus one of mode (auto/date/type/flat), group
+(the current group name), or up=true. Stale requests are ignored. Each
+replacement publishes the cursor and projection together. Flat levels above 200 entries carry `diskPage` in snapshots, ready patches
+and cursor patches crossing a page boundary. It contains zero-based `index`,
+`size` (200), `bytes` and the ranked `entries` slice starting at index × size.
+Shorter levels and grouped modes clear the page on replacement. Cursor
+indices remain absolute. A page jump uses SetCursor with the page start.
+RequestWindow affects only the continuous listing.
 
 Settings snapshots and patches carry `general.panelSizeCacheSeconds` (0–86400)
 and `general.diskExplorerCacheMinutes` (0–1440). Both accept non-negative

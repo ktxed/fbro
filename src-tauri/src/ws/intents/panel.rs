@@ -11,6 +11,12 @@ use crate::ws::runtime::{
 
 pub(crate) async fn handle(name: &str, scope: &Value, args: &Value, ctx: &mut IntentContext<'_>) {
     match name {
+        "SetDiskView" => {
+            let id = resolve_panel_id(scope, ctx.state).await;
+            if let Some(epoch) = args["panelEpoch"].as_u64() {
+                crate::jobs::disk::update(ctx.state, ctx.tx, id, epoch, None, args.clone()).await;
+            }
+        }
         "QueryGeoLocation" => {
             let id = resolve_panel_id(scope, ctx.state).await;
             let Some(request_id) = arg_str(args, "requestId").map(str::to_owned) else { return };
@@ -1003,7 +1009,7 @@ async fn extend_selection_to(scope: &Value, args: &Value, ctx: &mut IntentContex
         let mut state_guard = ctx.state.lock().await;
         if let Some(panel) = state_guard.panels.get_mut(&panel_id) {
             let len = panel.entries.len();
-            if len == 0 {
+            if panel.cursor >= len {
                 return;
             }
             let (cursor, selection) =
@@ -1045,7 +1051,7 @@ async fn move_cursor_with_select(scope: &Value, args: &Value, ctx: &mut IntentCo
         let mut state_guard = ctx.state.lock().await;
         if let Some(panel) = state_guard.panels.get_mut(&panel_id) {
             let len = panel.entries.len();
-            if len == 0 {
+            if panel.cursor >= len {
                 return;
             }
             if let Some(edge) = edge_opt {
@@ -1227,7 +1233,8 @@ async fn set_cursor(scope: &Value, args: &Value, ctx: &mut IntentContext<'_>) {
     let (new_cursor, version) = {
         let mut state_guard = ctx.state.lock().await;
         if let Some(panel) = state_guard.panels.get_mut(&panel_id) {
-            let cursor = parsed.index.min(panel.entries.len().saturating_sub(1));
+            let groups = if panel.view_mode == crate::state::PanelViewMode::Disk { panel.disk.view.group_count() } else { 0 };
+            let cursor = parsed.index.min((panel.entries.len() + groups).saturating_sub(1));
             panel.cursor = cursor;
             panel.version += 1;
             (cursor, panel.version)
@@ -1859,6 +1866,7 @@ mod tests {
             filter: None,
             filter_mode_active: false,
             show_hidden: false,
+            disk: Default::default(),
             geo: Default::default(),
             view_mode: crate::state::PanelViewMode::List,
             cursor: 0,

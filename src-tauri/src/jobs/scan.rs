@@ -176,7 +176,7 @@ fn reconcile_live_listing(
     }
 }
 
-fn build_selected_entries(entries: &[EntrySchema], selection: &[usize]) -> Vec<FileOpFileSchema> {
+pub(super) fn build_selected_entries(entries: &[EntrySchema], selection: &[usize]) -> Vec<FileOpFileSchema> {
     selection
         .iter()
         .filter_map(|&index| {
@@ -399,7 +399,7 @@ pub(crate) fn disk_folder<'a>(entries: &'a [EntrySchema], selection: &[usize]) -
     (entry.kind == "directory" && entry.name != "..").then_some(entry.name.as_str())
 }
 
-fn rank_usage(entries: &mut [EntrySchema]) -> u64 {
+pub(super) fn rank_usage(entries: &mut [EntrySchema]) -> u64 {
     entries.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.name.cmp(&b.name)));
     entries.iter().filter_map(|entry| entry.size).fold(0, u64::saturating_add)
 }
@@ -594,8 +594,7 @@ pub async fn run_scan(
         .filter_map(|e| e.size)
         .sum();
 
-    let atomic = atomic || disk;
-    let total_file_size = if disk {
+    if disk {
         // Bound outstanding work even in directories with thousands of children.
         // Dropping the scan closes its receivers and cancels their walks.
         use futures_util::{stream, StreamExt};
@@ -616,10 +615,15 @@ pub async fn run_scan(
         while let Some((index, size)) = sizes.next().await {
             schema_entries[index].size = size;
         }
-        rank_usage(&mut schema_entries)
-    } else {
-        total_file_size
-    };
+        drop(sizes);
+        super::disk::update(
+            &state, &tx, panel_id, panel_epoch,
+            Some(super::disk::Scan {
+                path, files: schema_entries, hint: cursor_hint, selection_names, git: git_status,
+            }), serde_json::Value::Null,
+        ).await;
+        return;
+    }
 
     let initial_cursor = cursor_index
         .filter(|&i| i < schema_entries.len())
@@ -645,7 +649,6 @@ pub async fn run_scan(
 
     if total > WINDOWED_THRESHOLD {
         // ── Mode B: windowed ─────────────────────────────────────────────
-        let disk_entries = disk.then(|| schema_entries[..INITIAL_WINDOW_SIZE].to_vec());
         let window_count = INITIAL_WINDOW_SIZE.min(total);
         let max_start = total.saturating_sub(window_count);
 
@@ -750,7 +753,7 @@ pub async fn run_scan(
                     "totalSize": total_file_size,
                     "windowStart": window_start,
                     "windowEntries": window_json,
-                    "diskEntries": disk_entries,
+                    "diskPage": null,
                     "windowVersion": window_version,
                     "cursor": cursor,
                     "selection": selection,

@@ -819,6 +819,9 @@ pub(crate) async fn rescan_panel(
             shadow_schema,
         ) = if let Some(panel) = state_guard.panels.get_mut(panel_id) {
             let source_id = panel.source_id.clone();
+            if panel.view_mode == crate::state::PanelViewMode::Disk && !panel.entries.is_empty() {
+                panel.disk.refresh_cursor = Some(panel.cursor);
+            }
             panel.entries.clear();
             panel.selection.clear();
             panel.status = PanelStatus::Loading;
@@ -2141,6 +2144,9 @@ fn build_panel_snapshot(panel: &Panel, supports_thumbnails: bool) -> PanelSnapsh
         filter: panel.filter.clone(),
         filter_mode_active: panel.filter_mode_active,
         show_hidden: panel.show_hidden,
+        disk_page: (panel.view_mode == crate::state::PanelViewMode::Disk)
+            .then(|| panel.disk.view.page(&panel.entries, panel.cursor)).flatten(),
+        disk_view: (panel.view_mode == crate::state::PanelViewMode::Disk).then(|| panel.disk.view.clone()),
         geo_layout: panel.geo.layout().into(),
         geo_bounds: panel.geo.bounds,
         view_mode: panel.view_mode.as_str().to_string(),

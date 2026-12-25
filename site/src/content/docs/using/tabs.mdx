@@ -110,10 +110,40 @@ to measure the current folder again immediately.
 The map stays in place until the highlighted rectangle is too small to
 show its name. It then zooms in around that item. If you prefer instant
 changes, enable reduced motion in your system settings.
-Move to a larger item to zoom back out. For very large folders the overview
-groups smaller items under **Other**. Move down the list to see them in detail.
+Move to a larger item to zoom back out. The bar and percentage beside each size show its share of the bytes at
+the current level. Colors identify file types. Folders have their own color.
+Choose a type in the legend to dim unrelated tiles, then choose it again to
+clear the highlight. The stripe on a group shows its mix of file types by size.
 
-Use the four arrows to move between neighboring rectangles. Press
+**Auto** keeps up to 30 large files visible in folders with more than 200
+items. Each accounts for at least 1% of the total. It groups the remaining
+files by local modification year, month and day, skipping levels that would
+show only one group. Files without a date appear under **Undated** when
+there are other dates. Large sets with the same date and large collections
+of folders split into numbered ranges, largest first.
+
+Use **By date** to include the largest files in their date groups, **By type**
+to start with categories, or **Flat** to browse individual items.
+
+In **Flat**, the map shows up to 200 items per page, largest first. Use
+the previous and next arrows or <kbd>Alt</kbd> + <kbd>PageUp</kbd> and
+<kbd>Alt</kbd> + <kbd>PageDown</kbd>. To jump directly, type a page
+number and press Enter. The first item on that page becomes active.
+
+The page indicator shows the item range and the page size alongside the
+folder total. Tiles fill the map for that page. Percentages, listing bars
+and legend totals still describe the whole folder. Scrolling the list
+leaves the map in place until you move the cursor to another page.
+
+Press <kbd>Alt</kbd> + <kbd>G</kbd> to focus the grouping selector.
+Tab through the legend or use Shift+Tab to reach the page controls and
+divider. Adjust the divider with the up and down arrows. You can also drag the divider. Escape
+returns focus to the listing. Use <Shortcut id="panel.open" /> to enter a group
+and <Shortcut id="panel.navigate_up" /> to return. Groups only organize
+the view. Open a group to reveal or delete an individual file.
+
+Use the four arrows to move between neighboring rectangles. Inside a group,
+the arrows keep you at the current level, even at the edge of the map. Press
 <Shortcut id="panel.open" /> to enter a folder or <Shortcut id="panel.navigate_up" />
 to go up. You can also double-click a rectangle. Click a row to highlight
 its rectangle, then continue moving through the map with the arrow keys.

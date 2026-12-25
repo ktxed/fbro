@@ -6,6 +6,7 @@ pub mod fedup;
 pub mod file_ops;
 pub mod fp_bro;
 pub mod generate_hashes;
+pub mod disk;
 pub mod geo;
 pub(crate) mod git;
 pub(crate) mod hash;

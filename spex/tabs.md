@@ -613,6 +613,22 @@ Cache hits never reset the clock. The Refresh command in an explorer clears
 the current subtree and its ancestor totals before rescanning. Watched
 directory changes and file operations invalidate affected ancestor totals.
 
+Disk views retain the ranked scan in memory. Auto shows up to 200 nodes,
+promoting up to 30 files at least 1% of the level by logical size, then
+grouping the remainder by local mtime year, month and day. Skip redundant
+levels and use size-ranked ranges when date or directory counts exceed
+the map budget. Date mode omits promotion, type starts with file categories,
+and Flat keeps the entire listing. In Flat the map follows the cursor in
+fixed pages of 200 entries independent of the scroll window. Each page
+fills the map with measured positive sizes. Page totals and ranges include
+all entries, with zero and missing sizes contributing no area. The legend,
+bars and percentages use folder totals. Refresh preserves the filename
+or clamps the previous rank if the item vanished. Navigation recomputes the projection
+without I/O. A refresh replays the surviving trail. Only real rows can be
+file targets. Bars use the current level total. Colors and group stripes
+use the same extension categories as the interactive legend. The map
+defaults to 60% of the shared space with a draggable divider.
+
 Canvas 2D paints the treemap surfaces using the active scheme. Native buttons
 carry labels and pointer targets. Both use the same projected rectangles
 during zoom. New input redirects the transition from its current frame.

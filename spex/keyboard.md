@@ -600,11 +600,22 @@ or was removed, the user cancels and reopens the current binding instead.
 
 ## Disk Space Explorer
 
-The four arrows move between neighboring rectangles in the original layout.
+The four unmodified arrows move between neighboring rectangles in the
+original layout. The map handles them before listing commands at every
+group depth, including at an edge. An arrow never exits a group.
 Clicking a row or tile moves the shared backend cursor. Arrow navigation
 stays spatial after either click. The viewport zooms only when the name
 would disappear at the current panel size. Hiding size details alone leaves
 the map in place.
+
+Alt+G focuses the grouping selector. Tab moves to the legend. Shift+Tab
+passes through any Flat page controls to the divider, where Up/Down adjust
+the split. Alt+PageUp/PageDown on the listing selects the first entry of
+the previous/next map page and resets zoom. Plain PageUp/PageDown keep
+listing navigation. Enter in the page number field jumps to a valid
+one-based page and restores listing focus. Escape returns to the
+panel. Enter on a group descends and Backspace restores its parent cursor.
+Delete and reveal ignore groups.
 
 Enter opens a directory or reveals a file in the
 opposite listing. Backspace goes up. Cmd+Down on macOS or Ctrl+Down elsewhere reveals either

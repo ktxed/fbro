@@ -31,22 +31,22 @@ function palette(canvas: HTMLCanvasElement) {
   const style = getComputedStyle(canvas);
   const token = (name: string) => style.getPropertyValue(name).trim();
   return {
-    folder: token("--accent"), file: token("--text-link"),
+    category: (name: string) => token("--disk-" + name.toLowerCase()),
     other: token("--text-muted"), selected: token("--bg-cursor-focused"),
-    rim: token("--text-cursor"), light: token("--text-info"),
+    light: token("--text-info"),
   };
 }
 
 function paintTile(ctx: CanvasRenderingContext2D, colors: ReturnType<typeof palette>,
   kind: string | undefined, active: boolean, x: number, y: number, width: number, height: number) {
-  const tint = kind === "directory" ? colors.folder : kind ? colors.file : colors.other;
+  const tint = kind ? colors.category(kind) : colors.other;
   const w = width - 2, h = height - 2;
   if (w < 1 || h < 1) return;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(x + 1, y + 1, w, h, Math.min(6, w / 6, h / 6));
   else ctx.rect(x + 1, y + 1, w, h);
-  ctx.fillStyle = active ? colors.selected : tint;
-  ctx.globalAlpha = active ? 1 : kind === "directory" ? 0.26 : 0.16;
+  ctx.fillStyle = tint;
+  ctx.globalAlpha = active ? 0.65 : 0.46;
   ctx.fill();
 
   if (active) {
@@ -57,7 +57,7 @@ function paintTile(ctx: CanvasRenderingContext2D, colors: ReturnType<typeof pale
     ctx.globalAlpha = 0.08;
     ctx.fill();
   }
-  ctx.strokeStyle = active ? colors.rim : tint;
+  ctx.strokeStyle = active ? colors.light : tint;
   ctx.lineWidth = active ? 2 : 1;
   ctx.globalAlpha = active ? 0.95 : 0.42;
   ctx.stroke();
@@ -66,11 +66,12 @@ function paintTile(ctx: CanvasRenderingContext2D, colors: ReturnType<typeof pale
 
 // Canvas paints the surfaces. Native buttons keep text, pointer targets and
 // accessible names aligned with the exact same clipped rectangles each frame.
-export function useDiskCanvas(tiles: Tile[], current: Tile | undefined, size: Size, loading: boolean) {
+export function useDiskCanvas(tiles: Tile[], current: Tile | undefined, size: Size, loading: boolean, page?: number) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef(overview);
   const { activeColorScheme, colorSchemes } = useAppState().settings.general;
-  const zoom = !!current && size.width > 0 && size.height > 0 && (
+  const lastPage = useRef(page);
+  const zoom = !!current && (page === undefined || current !== tiles[0]) && size.width > 0 && size.height > 0 && (
     (current.x1 - current.x0) * size.width / 1000 < 38 ||
     (current.y1 - current.y0) * size.height / 400 < 24
   );
@@ -86,7 +87,8 @@ export function useDiskCanvas(tiles: Tile[], current: Tile | undefined, size: Si
     const buttons = surface.parentElement!.querySelectorAll<HTMLButtonElement>(".disk-tile");
     const { width, height } = size;
     const ratio = window.devicePixelRatio || 1;
-    const start = view.current;
+    const start = lastPage.current === page ? view.current : overview;
+    lastPage.current = page;
     const end = zoom && current ? {
       x: frame(current.x0, current.x1, 1000),
       y: frame(current.y0, current.y1, 400),
@@ -118,7 +120,7 @@ export function useDiskCanvas(tiles: Tile[], current: Tile | undefined, size: Si
         button.style.top = top + "px";
         button.style.width = w + "px";
         button.style.height = h + "px";
-        if (ctx) paintTile(ctx, colors, button.dataset.kind, active, left, top, w, h);
+        if (ctx) paintTile(ctx, colors, button.dataset.category, active, left, top, w, h);
       }
       if (elapsed < 1) animation = requestAnimationFrame(draw);
     }
@@ -130,7 +132,7 @@ export function useDiskCanvas(tiles: Tile[], current: Tile | undefined, size: Si
     surface.dataset.painted = String(!!ctx);
     draw(began);
     return () => cancelAnimationFrame(animation);
-  }, [tiles, size, current, zoom, loading, activeColorScheme, colorSchemes]);
+  }, [tiles, size, current, zoom, loading, page, activeColorScheme, colorSchemes]);
 
   return { canvas, zoom };
 }

@@ -2,6 +2,7 @@ import { isMac, modKey } from "../utils/platform";
 import { lazy, Suspense } from "react";
 import type { GeoNavigation } from "./GeoMap";
 const GeoMap = lazy(() => import("./GeoMap"));
+import { category, groupCategory, DiskSize, DiskStrip } from "./DiskDetails";
 import { DiskMap, type MapNavigation } from "./DiskMap";
 import { publishNotification } from "../notifications/service";
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
@@ -39,7 +40,7 @@ import { PanelEditor } from "./PanelEditor";
 import { EntryThumb } from "./EntryThumb";
 import { isDeveloperTextPath, isLikelyBinaryPath } from "../utils/binaryPath";
 import { isArchiveSourceId, isGlobalSelectionSourceId, isSearchSourceId } from "../utils/sourceId";
-import { rovingIndexForKey } from "./modalKeyboard";
+import { isLetterKey, rovingIndexForKey } from "./modalKeyboard";
 import { GitModal } from "./GitModal";
 import { scheduleFocusReturn } from "../utils/focusReturn";
 import { usePanelFocusReturnOnRemoval } from "../hooks/useFocusReturn";
@@ -1069,6 +1070,7 @@ export function Panel({
     });
   }, [appState.gitActionResult, gitActivity, panelId]);
 
+  const diskView = panel.viewMode === "disk" ? panel.diskView : undefined;
   const isWindowed = panel.totalCount !== undefined && panel.totalCount > panel.entries.length;
   const totalCount = panel.totalCount ?? panel.entries.length;
   const emptySource = sources[panel.sourceId];
@@ -1076,7 +1078,7 @@ export function Panel({
     || isArchiveSourceId(panel.sourceId) || !!panel.shadowSource;
   const showEmptyFolder = isFolderListing && !isGlobalSelectionSourceId(panel.sourceId)
     && !isSearchSourceId(panel.sourceId) && panel.tabKind === "listing"
-    && panel.status === "ready" && totalCount === 0;
+    && panel.status === "ready" && totalCount === 0 && !diskView?.groups.length;
   const emptyActions = showEmptyFolder && !panel.filter && !panel.shadowSource ? [
     { id: "file.touch", label: "Create a new file", capability: "Touch", testId: "empty-folder-new-file" },
     { id: "file.mkdir", label: "Create a new folder", capability: "NewFolder", testId: "empty-folder-new-folder" },
@@ -1605,6 +1607,10 @@ export function Panel({
     const list = listRef.current;
     if (!list) return;
 
+    if (diskView?.order.length) {
+      list.querySelector<HTMLElement>(".panel__row--cursor")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const isGridView = isGrid;
 
     if (isGridView) {
@@ -1649,7 +1655,7 @@ export function Panel({
         list.scrollTop = rowBottom - list.clientHeight;
       }
     }
-  }, [panel.cursor, panel.viewMode, panel.geoLayout, panel.supportsThumbnails, gridMetrics, isWindowed, handleScroll]);
+  }, [panel.cursor, diskView, panel.viewMode, panel.geoLayout, panel.supportsThumbnails, gridMetrics, isWindowed, handleScroll]);
 
 
   const openContextMenuForEntry = useCallback((
@@ -1749,8 +1755,17 @@ export function Panel({
 
   const disk = panel.viewMode === "disk";
   const mapNavigation = useRef<MapNavigation>(null);
-  const useOverview = isWindowed && panel.diskEntries && panel.cursor < panel.diskEntries.length;
+  const diskPage = diskView?.mode === "flat" ? panel.diskPage : undefined;
+  const pageStart = diskPage ? diskPage.index * diskPage.size : 0;
+  function jumpDiskPage(index: number) {
+    if (!diskPage || index < 0 || index * diskPage.size >= totalCount) return;
+    focusDivRef.current?.focus();
+    client.sendIntent("SetCursor", panelId, { index: index * diskPage.size });
+  }
   const goToKey = isMac ? "⌘↓" : "Ctrl+↓";
+  function changeDiskView(args: {mode?: string; group?: string; up?: boolean}) {
+    client.sendIntent("SetDiskView", panelId, { ...args, panelEpoch: panel.panelEpoch, revision: diskView?.revision });
+  }
   function deleteUsage(entry: VFSEntry) {
     if (entry.name === "..") return;
     const dirPath = panel.path.replace(/[/\\]+$/, "");
@@ -1811,10 +1826,43 @@ export function Panel({
       }
     }
     if (disk && e.target === focusDivRef.current) {
+      // Disk inherits list bindings (including Left for Go Up). The map
+      // owns every plain arrow, even at the edge of a nested group.
       if (unmodified && e.key.startsWith("Arrow")) {
         e.preventDefault();
         e.stopPropagation();
         mapNavigation.current?.move(e.key);
+        return;
+      }
+      if (diskPage && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "PageUp" || e.key === "PageDown")) {
+        e.preventDefault(); e.stopPropagation();
+        jumpDiskPage(diskPage.index + (e.key === "PageUp" ? -1 : 1));
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && isLetterKey(e, "g")) {
+        e.preventDefault(); e.stopPropagation();
+        mapNavigation.current?.controls();
+        return;
+      }
+      if (diskView?.order.length && unmodified) {
+        const command = findMatchingCommand(appState.commands, [
+          "panel.cursor.first", "panel.cursor.last", "panel.cursor.page_up", "panel.cursor.page_down",
+        ], e.nativeEvent, panel.viewMode);
+        if (command) {
+          e.preventDefault(); e.stopPropagation();
+          const order = diskView.order;
+          const page = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 0) / ROW_HEIGHT));
+          const pos = order.indexOf(panel.cursor);
+          const next = command.id === "panel.cursor.first" ? 0
+            : command.id === "panel.cursor.last" ? order.length - 1
+            : pos + (command.id === "panel.cursor.page_down" ? page : -page);
+          client.sendIntent("SetCursor", panelId, { index: order[Math.max(0, Math.min(order.length - 1, next))] });
+          return;
+        }
+      }
+      if (diskView?.trail.length && findMatchingCommand(appState.commands, ["panel.navigate_up"], e.nativeEvent, panel.viewMode)) {
+        e.preventDefault(); e.stopPropagation();
+        if (!e.repeat) changeDiskView({ up: true });
         return;
       }
       const goTo = modKey(e) && !e.shiftKey && !e.altKey && e.key === "ArrowDown";
@@ -1823,7 +1871,9 @@ export function Panel({
       if (goTo || remove || open) {
         e.preventDefault();
         e.stopPropagation();
-        const entry = panel.entries[panel.cursor - (panel.windowStart ?? 0)];
+        const entry = diskPage ? diskPage.entries[panel.cursor - pageStart] : panel.entries[panel.cursor - (panel.windowStart ?? 0)];
+        const group = diskView?.groups[panel.cursor - panel.entries.length];
+        if (group && open && !e.repeat) changeDiskView({ group: group.name });
         if (!entry || e.repeat) return;
         if (remove) deleteUsage(entry);
         else if (goTo || entry.kind !== "directory") revealUsage(entry);
@@ -1993,9 +2043,9 @@ export function Panel({
   };
 
   const isGlobalSelectionsRoot = isGlobalSelectionSourceId(panel.sourceId) && panel.path === "";
-  const itemCount = isWindowed ? totalCount : panel.entries.length;
+  const itemCount = diskView?.count ?? totalCount;
   // In non-windowed mode recompute total from live entries so calculated dir sizes are included.
-  const totalSize = isGlobalSelectionsRoot
+  const totalSize = diskView ? diskView.total : isGlobalSelectionsRoot
     ? undefined
     : !isWindowed
       ? panel.entries.reduce((sum, e) => e.size !== undefined ? sum + e.size : sum, 0)
@@ -2611,7 +2661,8 @@ export function Panel({
         }}
         onClick={geo ? e => centerGeoItem(e, absIndex) : undefined}
         onDoubleClick={() => {
-          openEntry(entry, absIndex);
+          if (disk && entry.kind !== "directory") revealUsage(entry);
+          else openEntry(entry, absIndex);
         }}
       >
         <EntryIcon entry={entry} />
@@ -2677,7 +2728,8 @@ export function Panel({
             </span>
           );
         })()}
-        <span className="panel__size">{formatSize(entry, calcSet, isGlobalSelectionsRoot)}</span>
+        {disk ? <DiskSize size={entry.size} total={totalSize ?? 0} label={formatSize(entry, calcSet)} kind={category(entry)} />
+          : <span className="panel__size">{formatSize(entry, calcSet, isGlobalSelectionsRoot)}</span>}
         {disk ? <span className="disk-actions panel__git-bubble-buttons" role="group" aria-label={entry.name}>
           <InlineOperationButtons panelId={panelId} tooltipId={`file-inline-actions-${panelId}`} items={[
             {
@@ -2844,18 +2896,23 @@ export function Panel({
           }}
           close={() => executeCommand("panel.tab.close", { state: appState, dispatch, client, panelId, panel })} />
       </Suspense> : disk ? <DiskMap
+        view={diskView}
+        change={changeDiskView}
+        focus={() => focusDivRef.current?.focus()}
         goToKey={goToKey}
         closeKey={formatPrimaryBinding(appState.commands["panel.tab.close"])}
         onClose={() => executeCommand("panel.tab.close", { state: appState, dispatch, client, panelId, panel })}
         navigation={mapNavigation}
-        entries={useOverview ? panel.diskEntries! : panel.entries}
-        offset={useOverview ? 0 : panel.windowStart ?? 0}
+        page={diskPage}
+        jump={jumpDiskPage}
+        entries={diskPage?.entries ?? panel.entries}
+        offset={pageStart}
         total={totalSize ?? 0}
         loading={panel.status === "loading"}
         cursor={panel.cursor}
         format={formatBytes}
         select={(index) => {
-          if (index >= itemCount) return;
+          if (index >= (diskView?.order.length || itemCount)) return;
           focusDivRef.current?.focus();
           client.sendIntent("SetCursor", panelId, { index });
         }}
@@ -2950,7 +3007,26 @@ export function Panel({
               </div>
             );
           })()
-        ) : isWindowed ? (
+        ) : diskView?.order.length ? diskView.order.map(index => {
+          const entry = panel.entries[index];
+          if (entry) return renderRow(entry, index);
+          const group = diskView.groups[index - panel.entries.length];
+          if (!group) return null;
+          return <div key={index} role="row" data-testid="disk-group" data-abs-index={index}
+            className={"panel__row disk-group" + (panel.cursor === index ? " panel__row--cursor" : "")}
+            onMouseDown={e => {
+              e.preventDefault();
+              if (!isFocused) client.sendIntent("SwitchFocus", undefined, { to: panelId });
+              focusDivRef.current?.focus();
+              client.sendIntent("SetCursor", panelId, { index });
+            }}
+            onDoubleClick={() => changeDiskView({ group: group.name })}>
+            <span className="panel__name">▸ {group.name} · {group.count.toLocaleString()} items</span>
+            <DiskStrip mix={group.mix} />
+            <DiskSize size={group.size} total={diskView.total} label={formatBytes(group.size)} kind={groupCategory(group)} />
+            <span className="disk-placeholder" />
+          </div>;
+        }) : isWindowed ? (
           <div className="panel__virtual-sizer" style={{ height: totalCount * ROW_HEIGHT, position: "relative" }}>
             {panel.entries.map((entry, i) => renderRow(entry, windowStart + i))}
           </div>

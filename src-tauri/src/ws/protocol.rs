@@ -974,6 +974,10 @@ pub struct PanelSnapshot {
     pub show_hidden: bool,
     #[serde(rename = "viewMode")]
     pub view_mode: String,
+    #[serde(rename = "diskPage", skip_serializing_if = "Option::is_none")]
+    pub disk_page: Option<crate::jobs::disk::Page>,
+    #[serde(rename = "diskView", skip_serializing_if = "Option::is_none")]
+    pub disk_view: Option<crate::jobs::disk::View>,
     #[serde(rename = "geoLayout")]
     pub geo_layout: String,
     #[serde(rename = "geoBounds")]

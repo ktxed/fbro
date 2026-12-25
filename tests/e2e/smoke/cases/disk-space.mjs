@@ -26,7 +26,7 @@ export async function runDiskSpaceFlow(browser, observer) {
   id, name), { label: `${id} points to ${name}` });
   async function close(id) {
     await pressPanelKey(browser, id, "w", { ctrl: true });
-    await browser.$(".disk-map").waitForExist({ reverse: true });
+    await waitFor(() => browser.execute(() => !document.querySelector(".disk-map")), { label: "explorer closed" });
   }
   const id = await open();
   await cursor(id, "large.bin");
@@ -100,10 +100,119 @@ export async function runDiskSpaceFlow(browser, observer) {
   const selected = await open();
   await cursor(selected, "child.bin");
   await browser.$('[data-testid="disk-close"]').click();
-  await browser.$(".disk-map").waitForExist({ reverse: true });
+  await waitFor(() => browser.execute(() => !document.querySelector(".disk-map")), { label: "explorer closed" });
   await waitFor(() => browser.execute(() => document.activeElement?.dataset.panelId === "left"),
     { label: "closing the explorer restores listing focus" });
   await pressPanelKey(browser, "left", "Home");
   await pressPanelKey(browser, "left", " ");
+  const crowded = backendPath("a", "src", "disk-crowded");
+  fs.mkdirSync(hostPath(crowded), { recursive: true });
+  for (let i = 0; i < 1601; i++) {
+    // Four equal tiles in both July and Audio give us a 2 × 2 navigation fixture.
+    const july = i >= 1597;
+    const file = hostPath(crowded + "/clip-" + i + (july ? ".wav" : i % 2 ? ".mov" : ".jpg"));
+    fs.writeFileSync(file, "x");
+    const date = new Date(july ? "2025-07-15" : i < 801 ? "2024-06-01" : "2025-06-01");
+    fs.utimesSync(file, date, date);
+  }
+  await goToPanelPath(browser, observer, "left", crowded);
+  const grouped = await open();
+  const groupRow = '.disk-group.panel__row--cursor';
+  await browser.$(groupRow).waitForDisplayed();
+  await browser.$('.disk-group .disk-size i').waitForDisplayed();
+  await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "disk-groups.png"));
+  await pressPanelKey(browser, grouped, "Delete");
+  await browser.$('[data-testid="operation-dialog"]').waitForExist({ reverse: true });
+  await pressPanelKey(browser, grouped, "Enter");
+  await waitFor(() => browser.execute(() => document.querySelector(".disk-group")?.textContent.includes("Files 1")), { label: "same-day ranges" });
+  await pressPanelKey(browser, grouped, "Enter");
+  await browser.$(".panel--focused .panel__row--cursor[data-entry-name] .disk-size").waitForDisplayed();
+  await pressPanelKey(browser, grouped, "Backspace");
+  await browser.$(groupRow).waitForDisplayed();
+  await pressPanelKey(browser, grouped, "Backspace");
+  await waitFor(() => browser.execute(() => document.querySelector(".disk-group")?.textContent.includes("2024")), { label: "return to year overview" });
+  await pressPanelKey(browser, grouped, "g", { alt: true });
+  await waitFor(() => browser.execute(() => document.activeElement?.dataset.testid === "disk-mode"), { label: "keyboard grouping control" });
+  async function enterGroup(name) {
+    await waitFor(() => browser.execute(name => [...document.querySelectorAll(".disk-group")]
+      .some(row => row.textContent.includes(name)), name), { label: "visible " + name });
+    const index = await browser.execute(name => [...document.querySelectorAll(".disk-group")]
+      .find(row => row.textContent.includes(name)).dataset.absIndex, name);
+    await browser.$(`.disk-group[data-abs-index="${index}"]`).click();
+    await waitFor(() => browser.execute(name => document.querySelector(".disk-group.panel__row--cursor")?.textContent.includes(name), name),
+      { label: "selected " + name });
+    await pressPanelKey(browser, grouped, "Enter");
+  }
+  async function checkArrows(group) {
+    await cursor(grouped, "clip-1597.wav");
+    for (const [key, index] of [["ArrowDown", 1598], ["ArrowUp", 1597], ["ArrowRight", 1599], ["ArrowLeft", 1597]]) {
+      await pressPanelKey(browser, grouped, key);
+      await cursor(grouped, "clip-" + index + ".wav");
+    }
+    await pressPanelKey(browser, grouped, "ArrowLeft");
+    await pressPanelKey(browser, grouped, "ArrowUp");
+    await pressPanelKey(browser, grouped, "ArrowRight");
+    await cursor(grouped, "clip-1599.wav");
+    await pressPanelKey(browser, grouped, "Backspace");
+    await waitFor(() => browser.execute(name => document.querySelector(".disk-group.panel__row--cursor")?.textContent.includes(name), group),
+      { label: "Backspace restores " + group });
+  }
+  await browser.$('[data-testid="disk-mode"]').selectByAttribute("value", "date");
+  await enterGroup("2025");
+  await enterGroup("July");
+  await checkArrows("July");
+  await browser.$('[data-testid="disk-mode"]').selectByAttribute("value", "type");
+  await waitFor(() => browser.execute(() => document.querySelector(".disk-group")?.textContent.includes("Images")), { label: "grouped by type" });
+  await browser.$('.disk-tile[data-category="Video"]').waitForDisplayed();
+  await browser.$('.disk-tile[data-category="Images"]').waitForDisplayed();
+  await enterGroup("Audio");
+  await checkArrows("Audio");
+  await browser.$('[data-testid="disk-mode"]').selectByAttribute("value", "flat");
+  await browser.$(groupRow).waitForExist({ reverse: true });
+  async function page(number, rank, count) {
+    await waitFor(() => browser.execute((number, rank, count) => {
+      const map = document.querySelector(".disk-map");
+      const row = map?.closest(".panel").querySelector(".panel__row--cursor");
+      return document.querySelector('[data-testid="disk-page"]')?.value === String(number)
+        && row?.dataset.absIndex === String(rank)
+        && map.querySelectorAll(".disk-tile").length === count
+        && !map.querySelector(".disk-tile:disabled")
+        && map.querySelector('.disk-tile[aria-current="true"] strong')?.textContent === row.dataset.entryName;
+    }, number, rank, count), { label: `flat page ${number} tracks absolute index ${rank}` });
+  }
+  await page(1, 0, 200);
+  await browser.$('[data-testid="disk-next"]').click();
+  await page(2, 200, 200);
+  await pressPanelKey(browser, grouped, "PageUp", { alt: true });
+  await page(1, 0, 200);
+  await pressPanelKey(browser, grouped, "PageDown", { alt: true });
+  await page(2, 200, 200);
+  await browser.saveScreenshot(path.join(artifactsDir, "screenshots", "disk-page.png"));
+  const input = await browser.$('[data-testid="disk-page"]');
+  await input.click();
+  await browser.keys("6");
+  await browser.keys("Enter");
+  await page(6, 1000, 200);
+  // Scroll without moving the cursor. The map must stay put until a row is selected.
+  await browser.execute(() => {
+    const list = document.querySelector(".disk-map").closest(".panel").querySelector(".panel__list");
+    list.scrollTop = 199 * list.querySelector(".panel__row").getBoundingClientRect().height;
+  });
+  const boundary = '.panel--focused .panel__row[data-abs-index="199"] .panel__name';
+  await browser.$(boundary).waitForDisplayed();
+  if ((await input.getValue()) !== "6") throw new Error("scroll changed the map page");
+  await browser.$(boundary).click();
+  await page(1, 199, 200);
+  await browser.$('.panel--focused .panel__row[data-abs-index="200"] .panel__name').click();
+  await page(2, 200, 200);
+  await pressPanelKey(browser, grouped, "End");
+  await page(9, 1600, 1);
+  const last = await browser.$(".panel--focused .panel__row--cursor").getAttribute("data-entry-name");
+  fs.unlinkSync(hostPath(crowded + "/" + last));
+  await pressPanelKey(browser, grouped, "r");
+  await page(8, 1599, 200);
+  await pressPanelKey(browser, grouped, "Home");
+  await page(1, 0, 200);
+  await close(grouped);
   console.log("PASS disk space explorer");
 }

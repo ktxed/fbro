@@ -915,8 +915,11 @@ function applyPatch(state: AppState, msg: StatePatchMessage): AppState {
         updated.geoCount = geo.geoCount;
       }
     }
-    if (msg.patch.diskEntries !== undefined) {
-      updated = { ...updated, diskEntries: (msg.patch.diskEntries ?? undefined) as PanelState["diskEntries"] };
+    if (msg.patch.diskView !== undefined || epochAdvances) {
+      updated = { ...updated, diskView: msg.patch.diskView as PanelState["diskView"] };
+    }
+    if (msg.patch.diskPage !== undefined || epochAdvances) {
+      updated = { ...updated, diskPage: (msg.patch.diskPage ?? undefined) as PanelState["diskPage"] };
     }
     if (msg.patch.totalSize !== undefined) {
       updated = { ...updated, totalSize: msg.patch.totalSize === null ? undefined : msg.patch.totalSize as number };

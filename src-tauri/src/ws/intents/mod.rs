@@ -119,7 +119,7 @@ pub async fn dispatch(name: &str, scope: &Value, args: &Value, ctx: &mut IntentC
         | "CancelSizeCalculation"
         | "RequestWindow"
         | "SwitchFocus"
-        | "QueryGeoLocation" | "SetGeoLayout" | "SetGeoViewport"
+        | "SetDiskView" | "QueryGeoLocation" | "SetGeoLayout" | "SetGeoViewport"
         | "SetPanelViewMode"
         | "RequestStateSnapshot" => panel::handle(name, scope, args, ctx).await,
         "OpenEntry"
@@ -239,7 +239,7 @@ fn should_record_command(name: &str) -> bool {
     // Journaling it would persist message payloads and ignore their channels.
     matches!(
         name,
-        "SetGeoLayout" | "SetCommandBindings" | "ResetCommandBindings" | "ResetAllCommandBindings" | "ClearIconCache"
+        "SetDiskView" | "SetGeoLayout" | "SetCommandBindings" | "ResetCommandBindings" | "ResetAllCommandBindings" | "ClearIconCache"
             | "CreateColorScheme"
             | "UpdateColorScheme"
             | "DeleteColorScheme"

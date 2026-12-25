@@ -226,7 +226,32 @@ export interface PanelSlot {
   version: number;
 }
 
+export interface DiskGroup {
+  name: string;
+  count: number;
+  size: number;
+  mix: Record<string, number>;
+}
+export interface DiskPage {
+  index: number;
+  size: number;
+  bytes: number;
+  entries: VFSEntry[];
+}
+
+export interface DiskView {
+  mode: "auto" | "type" | "date" | "flat";
+  revision: number;
+  trail: string[];
+  groups: DiskGroup[];
+  order: number[];
+  count: number;
+  total: number;
+  mix: Record<string, number>;
+}
+
 export interface PanelState {
+  diskView?: DiskView;
   panelId: string;
   /** Slot this panel belongs to. Panels sharing a slot are sibling tabs. */
   slotId: string;
@@ -248,7 +273,7 @@ export interface PanelState {
   geoFocus?: [string, [number, number]] | null;
   geoCount?: number;
   geoGroups?: [number, string, [number, number]][][];
-  diskEntries?: VFSEntry[];
+  diskPage?: DiskPage;
   /** True if the underlying source supports OS-native or fbro-managed
    *  thumbnails (host-path-backed: local FS, search results). When false,
    *  grid mode is rejected and the toggle command is a no-op. */

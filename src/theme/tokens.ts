@@ -31,6 +31,15 @@ export interface ColorToken {
 }
 
 export const COLOR_TOKENS: ColorToken[] = [
+  { name: "disk-video", group: "files", label: "Disk · Video", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-images", group: "files", label: "Disk · Images", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-audio", group: "files", label: "Disk · Audio", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-archives", group: "files", label: "Disk · Archives", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-disks", group: "files", label: "Disk · Disks", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-documents", group: "files", label: "Disk · Documents", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-programs", group: "files", label: "Disk · Programs", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-other", group: "files", label: "Disk · Other", description: "Disk Space Explorer tiles and size bars" },
+  { name: "disk-folders", group: "files", label: "Disk · Folders", description: "Disk Space Explorer tiles and size bars" },
   // Surfaces
   { name: "bg", group: "surfaces", label: "App background", description: "Window background behind the panels" },
   { name: "bg-panel", group: "surfaces", label: "Panel", description: "Base panel and dialog body background" },

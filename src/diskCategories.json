@@ -1,0 +1,9 @@
+{
+  "Video": "mp4 m4v mkv avi mov wmv flv webm ogv mpg mpeg mts m2ts 3gp",
+  "Images": "png jpg jpeg gif bmp webp svg ico tiff tif avif heif heic raw dng cr2 nef",
+  "Audio": "mp3 flac ogg wav aac m4a wma opus aiff",
+  "Archives": "zip tar gz bz2 xz zst 7z rar tgz tbz2 txz lz lzma cab jar",
+  "Disks": "iso dmg img qcow qcow2 vdi vmdk vhd vhdx",
+  "Documents": "pdf doc docx txt md rtf odt ods odp xls xlsx ppt pptx csv epub",
+  "Programs": "exe msi appimage bin sh bat cmd ps1 deb rpm apk so dll"
+}
