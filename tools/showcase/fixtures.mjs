@@ -59,6 +59,13 @@ export async function verifyDemoCommit(fixture) {
 
 export async function prepareFixture(id, context) {
   const { config, runId, directory, revision } = context;
+  if (id === "21-sha256") {
+    const workspace = guardedChild(directory, path.join(directory, id));
+    const photos = [config.photos[0]];
+    fs.mkdirSync(workspace);
+    fs.copyFileSync(assetPath(config, photos[0]), path.join(workspace, photos[0]), fs.constants.COPYFILE_EXCL);
+    return { id, workspace, photos, revision };
+  }
   const demoRoot = guardedChild(config.pics, path.join(config.pics, "fbro-demo", runId));
   const workspace = guardedChild(demoRoot, path.join(demoRoot, id));
   const fixture = { id, workspace, revision, photos: [...config.photos], shortlist: path.join(workspace, "Shortlist") };
@@ -132,5 +139,7 @@ export async function prepareFixture(id, context) {
 }
 
 export function mediaBaseline(config) {
-  return Object.fromEntries([...config.photos, config.gif, config.video].map((name) => [name, hashFile(assetPath(config, name))]));
+  const names = [...config.photos, config.gif, config.video];
+  names.push(...[config.geoPhoto, config.showOnMapPhoto, config.exifPhoto].filter(Boolean));
+  return Object.fromEntries(names.map((name) => [name, hashFile(assetPath(config, name))]));
 }

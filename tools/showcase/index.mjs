@@ -11,7 +11,7 @@ import { commitMessage, loadConfig, repoRoot, run, showcaseFontSize, sleep, sour
 import { mediaBaseline, prepareFixture } from "./fixtures.mjs";
 import { buildNative, MacInput, nativeCall, prerequisites, Recorder } from "./macos.mjs";
 import { Observer } from "./observer.mjs";
-import { chapters, playScene, Scene, selectChapters, startingPaths } from "./scenarios.mjs";
+import { playScene, Scene, selectChapters, startingPaths } from "./scenarios.mjs";
 import { montage } from "./montage.mjs";
 
 const help = `fbro macOS showcase
@@ -22,6 +22,7 @@ const help = `fbro macOS showcase
   npm run showcase -- rehearse --clip 01
   npm run showcase -- record --clip all
   npm run showcase -- record --clip 09,10
+  npm run showcase -- record --clip 0.0.9
   npm run showcase -- montage [--speed 5] [--input RUN_FOLDER] [--output FILE.mp4]
   npm run showcase -- inspect --pid PID
   npm run showcase -- calibrate --pid PID --name ANCHOR
@@ -243,7 +244,7 @@ export async function main(args = process.argv.slice(2)) {
   const command = positionals[0];
   if (command === "montage") return montage({ input: values.input, output: values.output, speed: values.speed === undefined ? 5 : Number(values.speed) });
   if (command === "list" || command === "storyboard") {
-    for (const chapter of chapters) process.stdout.write(`${chapter.id}  ${chapter.title}\n${command === "storyboard" ? `  ${chapter.description}\n` : ""}`);
+    for (const chapter of selectChapters(values.clip)) process.stdout.write(`${chapter.id}  ${chapter.title}\n${command === "storyboard" ? `  ${chapter.description}\n` : ""}`);
     return;
   }
   if (["inspect", "calibrate"].includes(command)) {
@@ -265,6 +266,12 @@ export async function main(args = process.argv.slice(2)) {
   const config = loadConfig(values.config, { ...(values.app ? { app: values.app } : {}), ...(values.pace ? { pace: Number(values.pace) } : {}) });
   if (command === "preflight") return showPreflight(config, values.capture);
   const selected = selectChapters(values.clip);
+  if (selected.some(({ id }) => id === "19-geo-grid") && (!config.geoPhoto || !config.showOnMapPhoto)) {
+    throw new Error("Set geoPhoto and showOnMapPhoto to geotagged image filenames in pics");
+  }
+  if (selected.some(({ id }) => id === "20-exif") && !config.exifPhoto) {
+    throw new Error("Set exifPhoto to an image filename in pics");
+  }
   const status = await prerequisites(config);
   if (!status.ready) {
     process.stderr.write(`${JSON.stringify(status, null, 2)}\n`);

@@ -59,6 +59,7 @@ export class Observer {
         this.state.panels[message.entityId] = { ...current, ...patch,
           entries: patch.windowEntries ?? (patch.appendEntries ? [...(current.entries ?? []), ...patch.appendEntries] : (patch.entries ?? current.entries)) };
       }
+      if (message.domain === "layout") this.state.layout = { ...this.state.layout, ...patch };
       if (message.domain === "focus") this.state.focus = patch.focus;
       if (message.domain === "commands") this.state.commands = patch.commands ?? this.state.commands;
       if (message.domain === "jobs" && patch.removeJobId) delete this.state.jobs[patch.removeJobId];

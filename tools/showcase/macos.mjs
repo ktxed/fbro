@@ -239,13 +239,13 @@ export class MacInput {
     await this.observer.wait(`${id} panel focus`, (state) => state.focus === id);
   }
 
-  async go(id, destination) {
+  async go(id, destination, expectedPath = destination) {
     await this.focusPanel(id);
     await this.command("panel.navigate_to_path");
     await this.find({ role: "AXTextField", focused: true });
     await this.type(destination, true);
     await this.key("Enter");
-    await this.observer.path(id, destination);
+    await this.observer.path(id, expectedPath);
     await sleep(200);
   }
 

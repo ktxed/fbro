@@ -22,9 +22,17 @@ export const chapters = [
   ["15-panel-tabs", "Panel tabs", "Open a tab per folder, drag one in front of another, cycle with Ctrl+Tab, jump through the tab list, and close the others from the tab menu."],
   ["16-permissions", "Set permissions", "Set a script to mode 755 from the octal field and confirm the listing and Info show rwxr-xr-x."],
   ["17-job-files", "Job file list", "Copy two notes into Incoming, leave that folder, then jump from the finished job’s file list back to the source."],
+  ["18-disk-space", "Disk Space Explorer", "Browse the full media treemap with Quick Preview, move to the right edge, press Down three times, and return to fbro-demo with the left arrow."],
+  ["19-geo-grid", "Geo Grid and Show on Map", "Open Quick Preview beside Geo Grid, zoom and pan toward Lake Lucerne, then locate a photo through Go To Path and Show on Map."],
+  ["20-exif", "Photo EXIF information", "Open a photo, show its EXIF details, and keep the overlay open while browsing three more photos."],
+  ["21-sha256", "Generate and check SHA-256", "Generate a SHA-256 sidecar, open it in the built-in editor, and verify that it matches."],
+  ["22-panel-resize-preview", "Panel resizing and cursor-following preview", "Drag the panel divider and follow six adjacent photos with the inline thumbnail preview."],
 ].map(([id, title, description]) => ({ id, title, description }));
 
+const release009 = chapters.slice(17);
+
 export function selectChapters(value = "all") {
+  if (value === "0.0.9") return release009;
   const ids = value === "all" ? chapters.map((chapter) => chapter.id) : value.split(",");
   if (!ids.length || new Set(ids).size !== ids.length) throw new Error("Choose distinct chapter IDs, or all");
   const selected = ids.map((id) => {
@@ -37,6 +45,9 @@ export function selectChapters(value = "all") {
 }
 
 export function startingPaths(fixture, config) {
+  if (release009.some(({ id }) => id === fixture.id)) {
+    return { left: fixture.id === "21-sha256" ? fixture.workspace : config.pics, right: config.pics };
+  }
   const left = {
     "01-browse-filter": config.pics,
     "02-collect-shortlist": config.pics,
@@ -382,6 +393,205 @@ export class Scene {
 }
 
 const flows = {
+  async "18-disk-space"(s) {
+    const { input: i, observer: o, config } = s;
+    const cursorEntry = () => {
+      const panel = o.active("left");
+      return panel.entries[panel.cursor - (panel.windowStart ?? 0)];
+    };
+    const moveToEdge = async (key, stop = () => false) => {
+      const visited = new Set();
+      while (!stop()) {
+        const before = o.active("left").cursor;
+        assert.ok(!visited.has(before), `Treemap cursor repeated on ${key}`);
+        visited.add(before);
+        await i.key(key);
+        await sleep(550 * config.pace);
+        await o.refresh();
+        if (o.active("left").cursor === before) return;
+      }
+    };
+    await s.step("Open Disk Space Explorer for all of pics and show Quick Preview", async () => {
+      await o.path("left", config.pics);
+      await i.command("panel.disk_space");
+      await i.find({ label: "Disk usage by size" });
+      await o.wait("largest folder selected in Disk Space Explorer", () => cursorEntry()?.name === "fbro-demo");
+      await i.command("panel.viewer.embed");
+      await i.find({ label: "Close preview" }, { panel: "right" });
+    }, 1600);
+    await s.step("Move right across the treemap to the edge", async () => {
+      const start = o.active("left").cursor;
+      await moveToEdge("ArrowRight");
+      assert.notEqual(o.active("left").cursor, start, "Right arrow must move off fbro-demo");
+    }, 1350);
+    await s.step("Press Down three times to explore more of the treemap", async () => {
+      for (let move = 0; move < 3; move++) {
+        const before = o.active("left").cursor;
+        await i.key("ArrowDown");
+        await o.wait("treemap cursor moved down", () => o.active("left").cursor !== before);
+        await sleep(550 * config.pace);
+      }
+    }, 1350);
+    await s.step("Press Left repeatedly to return to fbro-demo", async () => {
+      await moveToEdge("ArrowLeft", () => cursorEntry()?.name === "fbro-demo");
+      assert.equal(cursorEntry()?.name, "fbro-demo", "The left-arrow route must return to the largest folder");
+    }, 1600);
+  },
+
+  async "19-geo-grid"(s) {
+    const { input: i, observer: o, config } = s;
+    const current = () => o.active("left");
+    const count = () => current().totalCount ?? current().entries.length;
+    const hasPhoto = (name) => current().entries.some((entry) => entry.name === name);
+    let fullCount;
+    await s.step("Open Geo Grid and Quick Preview", async () => {
+      await i.command("panel.geo_grid");
+      await i.find({ label: "Close Geo Grid" });
+      await o.wait("all geotagged media loaded", () => current().status === "ready" &&
+        hasPhoto(config.geoPhoto) && hasPhoto(config.showOnMapPhoto));
+      fullCount = count();
+      await i.command("panel.viewer.embed");
+      await i.find({ label: "Close preview", role: "AXButton" }, { panel: "right" });
+    }, 2000);
+    await s.step("Click Zoom in three times", async () => {
+      for (let click = 0; click < 3; click++) {
+        await i.button("Zoom in");
+        await sleep(650 * config.pace);
+      }
+      await o.wait("Geo Grid narrowed after zooming", () => count() < fullCount);
+    }, 900);
+    await s.step("Pan north and slightly east toward the Lake Lucerne photos", async () => {
+      for (let pan = 0; pan < 12; pan++) {
+        await i.key("ArrowUp", ["alt", "shift"]);
+        await sleep(650 * config.pace);
+        await o.refresh();
+        if (hasPhoto(config.geoPhoto)) {
+          await i.key("ArrowRight", ["alt", "shift"]);
+          await sleep(650 * config.pace);
+          await o.wait("Lake Lucerne photos remain visible after panning east", () => hasPhoto(config.geoPhoto));
+          return;
+        }
+      }
+      throw new Error(`Could not pan north to ${config.geoPhoto}`);
+    }, 2100);
+    await s.step("Click Fit all, then close Geo Grid", async () => {
+      await i.button("Fit all");
+      await o.wait("overview restored", () => count() === fullCount);
+      await sleep(1600 * config.pace);
+      await i.button("Close Geo Grid");
+      await o.path("left", config.pics);
+    }, 850);
+    await s.step(`Use Go To Path to highlight ${config.showOnMapPhoto}`, async () => {
+      await i.go("left", path.join(config.pics, config.showOnMapPhoto), config.pics);
+      await o.wait("attached photo highlighted", () => {
+        const panel = o.panel("left");
+        return panel.entries[panel.cursor - (panel.windowStart ?? 0)]?.name === config.showOnMapPhoto;
+      });
+    }, 1000);
+    await s.step("Choose Show on Map from the photo’s context menu", async () => {
+      await i.command("panel.context_menu");
+      await i.click({ label: "Show on Map" });
+      await i.find({ label: "Close Geo Grid" });
+      await o.wait("map focused on the attached photo", () => current().viewMode === "geo" &&
+        hasPhoto(config.showOnMapPhoto) && count() < fullCount);
+    }, 2000);
+    await s.step("Click Fit all again to show the complete map", async () => {
+      await i.button("Fit all");
+      await o.wait("overview restored after Show on Map", () => count() === fullCount);
+    }, 2100);
+  },
+
+  async "20-exif"(s) {
+    const { input: i, config } = s;
+    await s.step(`Read EXIF information for ${config.exifPhoto}`, async () => {
+      await s.viewer(config.exifPhoto);
+      await s.imageReady(config.exifPhoto);
+      await i.key("i");
+      await i.find({ label: "Show all", prefix: true });
+    }, 1800);
+    await s.step("Expand all EXIF tags", async () => {
+      await i.key("a");
+      await i.find({ label: "Show less", prefix: true });
+    }, 1800);
+    for (let move = 0; move < 3; move++) {
+      await s.step("Press J to open the next photo with EXIF still visible", async () => {
+        const state = await i.inspect();
+        const previous = state.windows[state.focusedWindow]?.title;
+        await i.key("j");
+        await until("next viewer photo", async () => {
+          const current = await i.inspect();
+          const title = current.windows[current.focusedWindow]?.title;
+          return title?.endsWith(" — fbro viewer") && title !== previous;
+        }, config.timeoutMs);
+        await s.imageReady();
+        await i.find({ label: "Show less", prefix: true });
+      }, 1500);
+    }
+  },
+
+  async "21-sha256"(s) {
+    const { input: i, fixture: f, observer: o } = s;
+    const [name] = f.photos;
+    const checksum = `${name}.sha256`;
+    await s.step("Generate a SHA-256 checksum for the demo copy", async () => {
+      await i.entry("left", name);
+      await o.path("left", f.workspace);
+      await o.selection("left", []);
+      const source = guardedChild(f.workspace, path.join(f.workspace, name));
+      assert.ok(fs.lstatSync(source).isFile(), "Checksum source must be a regular demo file");
+      assert.equal(o.panel("left").entries[o.panel("left").cursor]?.name, name);
+      await i.command("panel.pass_to_bro");
+      await i.click({ label: "Generate hashes", prefix: true });
+      await i.click({ label: "SHA-256" });
+      await i.button("Launch");
+      await i.find({ label: "Created" });
+      assert.match(fs.readFileSync(path.join(f.workspace, checksum), "utf8"), /^[a-f0-9]{64} /i);
+    }, 2200);
+    await s.step("Read the SHA-256 sidecar in the built-in editor", async () => {
+      await i.button("Close");
+      await s.openEditor(checksum);
+    }, 2200);
+    await s.step("Check the SHA-256 sidecar and show the match", async () => {
+      await s.leaveEditor();
+      await i.entry("left", checksum);
+      await i.command("panel.pass_to_bro");
+      await i.click({ label: "Check hashes", prefix: true });
+      await i.button("Launch");
+      await i.find({ label: "Matches" });
+    }, 2200);
+  },
+
+  async "22-panel-resize-preview"(s) {
+    const { input: i, observer: o } = s;
+    await s.step("Widen the left panel", async () => {
+      await o.refresh();
+      const before = o.state.layout.splitPercent;
+      const divider = s.center(await i.find({ label: "Panel divider" }));
+      await i.drag(divider.x, divider.y, divider.x + i.stage.width * 0.15, divider.y);
+      await o.refresh();
+      await o.wait("wider left panel", (state) => state.layout.splitPercent > before);
+    }, 1400);
+    await s.step("Open the inline thumbnail preview", async () => {
+      const first = o.panel("left").entries.findIndex((entry, index, entries) =>
+        entries.length - index >= 6 &&
+        entries.slice(index, index + 6).every((item) => item.kind === "file" && /\.jpe?g$/i.test(item.name)));
+      assert.ok(first >= 0, "The media folder needs six consecutive JPEG files");
+      const name = o.panel("left").entries[first].name;
+      await i.entry("left", name);
+      await i.key("ArrowRight");
+      await i.find({ label: name, role: "AXImage" });
+    }, 1500);
+    for (let move = 0; move < 5; move++) {
+      const panel = o.panel("left");
+      const name = panel.entries[panel.cursor + 1].name;
+      await s.step(`Move the keyboard cursor to ${name} and show its preview`, async () => {
+        await i.key("ArrowDown");
+        await o.wait(`cursor on ${name}`, () => o.panel("left").entries[o.panel("left").cursor]?.name === name);
+        await i.find({ label: name, role: "AXImage" });
+      }, 1500);
+    }
+  },
+
   async "01-browse-filter"(s) {
     const { input: i, observer: o } = s;
     const photos = s.fixture.previewPhotos;
@@ -400,7 +610,7 @@ const flows = {
       await s.step(`Move the file cursor to ${name} and update the right preview`, async () => {
         await i.click({ label: name, role: "AXStaticText" }, { panel: "left" });
         await o.wait(`grid cursor ${name}`, () => { const panel = o.panel("left"); return panel.entries[panel.cursor]?.name === name; });
-        await i.find({ label: name, role: "AXImage" }, { panel: "right" });
+        await i.find({ label: name, role: "AXImage" });
       }, 1500);
     }
     await s.step("Close quick preview and return to both file panels", async () => {

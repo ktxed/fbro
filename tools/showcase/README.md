@@ -1,6 +1,6 @@
 # fbro macOS showcase
 
-Seventeen repeatable chapters drive the **real native fbro app** with a visible mouse
+Repeatable chapters drive the **real native fbro app** with a visible mouse
 pointer. Each chapter gets a fresh starting state, so a retake does not depend
 on earlier clips. Recordings are silent 1920×1080 H.264 MP4s at 30 fps, without
 captions or click highlights. Most chapters take 15–40 seconds; the extended
@@ -154,6 +154,25 @@ terminal, promotes the same live PTY session to a sibling tab, and clicks back
 to the original files tab before continuing.
 The terminal remains open in its tab until the chapter's dedicated app exits.
 Preflight checks that Midnight Commander (`mc`) is installed.
+
+## Release 0.0.9
+
+```sh
+npm run showcase -- storyboard --clip 0.0.9
+npm run showcase -- record --clip 0.0.9
+```
+
+This selection records chapters 18–22 as separate MP4s for import into
+EffectCraft. It covers Disk Space Explorer, Geo Grid around Lake Lucerne and Show on Map,
+viewer EXIF information, SHA-256 generation and verification, and dragging
+the divider before moving the cursor with the inline thumbnail preview open.
+Set `geoPhoto` to a geotagged image near Lake Lucerne, `showOnMapPhoto` to the
+image highlighted with Go To Path, and `exifPhoto` to the photo that starts
+the EXIF sequence. All three filenames refer to images in `pics`. The disk chapter opens the full `pics` folder
+with Quick Preview and uses the right, down, and left arrows to tour
+the treemap. The largest item in the supplied media folder is `fbro-demo`.
+The checksum chapter writes a sidecar beside a demo copy and
+opens it in the built-in editor.
 
 ## Demo data and editing files
 
