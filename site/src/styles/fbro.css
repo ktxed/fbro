@@ -119,6 +119,26 @@
   width: 100%;
 }
 
+/* The previous release stays on the page, narrower than the current film. */
+.fbro-earlier {
+  margin-top: 2.75rem;
+  width: min(36rem, 68%);
+}
+
+.fbro-earlier__label {
+  color: var(--sl-color-gray-3);
+  font-size: var(--sl-text-sm);
+  margin: 0 0 0.5rem;
+}
+
+.fbro-video--earlier {
+  margin-bottom: 0.5rem;
+}
+
+.fbro-earlier__link {
+  font-size: var(--sl-text-sm);
+}
+
 /* Home page feature cards: the whole card is the "Read more" link. The link's
    box is stretched over the card, so the keyboard focus ring covers the card too. */
 .card-grid .card {
