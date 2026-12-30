@@ -1,6 +1,48 @@
+import assert from "node:assert/strict";
 import { FbroObserver } from "../observer.mjs";
 import { pressWindowKey } from "../browser.mjs";
 import { waitFor } from "../wait.mjs";
+
+const sourceBar = panelId => `[data-testid="panel-${panelId}"] .panel__volumes`;
+const bar = sourceBar("left");
+
+// Compare positions within each layout. A zoom or a new split can move the
+// entire header, but scrolling the sources must never move its controls.
+export async function sourceBarGeometry(browser, panelId = "left") {
+  return waitFor(() => browser.execute(selector => {
+    const header = document.querySelector(selector);
+    const strip = header.querySelector(".panel__volumes-list");
+    const [prev, next] = header.querySelectorAll(".panel__volumes-arrow");
+    const group = header.querySelector(".panel__view-controls");
+    const { x, y, width, height } = group.getBoundingClientRect();
+    if (x + width > header.getBoundingClientRect().right + 1 || strip.clientWidth <= 4) return false;
+    const overflow = strip.scrollWidth - strip.clientWidth;
+    if (prev.disabled !== (strip.scrollLeft <= 0) || next.disabled !== (strip.scrollLeft >= overflow - 1)) return false;
+    for (const button of [prev, next, ...group.querySelectorAll("button")]) {
+      const rect = button.getBoundingClientRect();
+      if (!button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))) return false;
+    }
+    return { group: { x, y, width, height }, height: header.offsetHeight,
+      viewport: strip.clientWidth, overflow, scroll: strip.scrollLeft };
+  }, sourceBar(panelId)), { label: "reachable source controls and arrows matching the scroll range" });
+}
+
+async function scrollSources(browser) {
+  const before = await sourceBarGeometry(browser);
+  assert.ok(before.overflow > 1, "narrow panel must overflow");
+  await browser.$(bar + " .panel__volumes-arrow:last-of-type").click();
+  let previous = 0;
+  const after = await waitFor(async () => {
+    const current = await sourceBarGeometry(browser);
+    if (current.scroll > 0 && current.scroll === previous) return current;
+    previous = current.scroll;
+  }, { label: "source arrow scroll settles" });
+  assert.ok(after.scroll <= before.viewport, "source arrow skipped a viewport");
+  assert.deepEqual(after.group, before.group);
+  assert.equal(after.height, before.height);
+  await browser.$(bar + " .panel__volumes-arrow:first-of-type").click();
+  await waitFor(async () => (await sourceBarGeometry(browser)).scroll === 0, { label: "scroll back to first source" });
+}
 
 // Resizable panel width: backend-snapped split shared between clients,
 // divider drag with its percentage overlay, palette reset, and the minimum.
@@ -22,14 +64,41 @@ export async function runPanelResizeFlow(browser, observer) {
     observer.sendIntent("SetGeneralOption", undefined, { key: "panelMinWidthPercent", value: 25 });
     observer.sendIntent("ResetPanelWidths", undefined, {});
     await waitSplit(50, "even split");
+    const original = await sourceBarGeometry(browser);
 
     // The backend snaps to 5% steps and clamps to the minimum.
     observer.sendIntent("SetPanelSplit", undefined, { percent: 57 });
     await waitSplit(55, "split snapped to 5%");
     observer.sendIntent("SetPanelSplit", undefined, { percent: 5 });
     await waitSplit(25, "split clamped to the minimum");
+    await scrollSources(browser);
+    const modifier = isMac ? { meta: true } : { ctrl: true };
+    await pressWindowKey(browser, "=", modifier);
+    try {
+      await waitFor(async () => (await sourceBarGeometry(browser)).height > original.height, { label: "zoomed source bar" });
+      await scrollSources(browser);
+    } finally {
+      await pressWindowKey(browser, "-", modifier);
+    }
+    observer.sendIntent("SetGeneralOption", undefined, { key: "panelMinWidthPercent", value: 10 });
+    observer.sendIntent("SetPanelSplit", undefined, { percent: 10 });
+    await waitSplit(10, "smallest supported split");
+    assert.equal((await sourceBarGeometry(browser)).height, original.height);
+    // Some Wayland compositors ignore WebDriver window resize requests.
+    // Exercise the space available at 10% of an 800px window directly.
+    await browser.execute(selector => { document.querySelector(selector).style.width = "78px"; }, bar);
+    try {
+      assert.equal((await sourceBarGeometry(browser)).height, original.height);
+      await scrollSources(browser);
+    } finally {
+      await browser.execute(selector => document.querySelector(selector).style.removeProperty("width"), bar);
+    }
+    observer.sendIntent("SetGeneralOption", undefined, { key: "panelMinWidthPercent", value: 25 });
     observer.sendIntent("SetPanelSplit", undefined, { percent: 100 });
     await waitSplit(75, "split clamped on the right");
+    const wide = await sourceBarGeometry(browser);
+    assert.equal(wide.height, original.height);
+    assert.equal(wide.overflow, 0);
 
     // The rendered width follows the backend split.
     const ratio = (await leftWidth()) / (await layoutWidth());

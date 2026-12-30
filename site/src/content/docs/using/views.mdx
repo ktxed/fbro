@@ -8,20 +8,22 @@ import Screenshot from "../../../components/Screenshot.astro";
 
 ## List and grid view
 
-<Shortcut id="panel.toggle_view_mode" /> switches the active panel between:
+Click **List view** or **Grid view** at the right end of either panel's source
+bar. Press <Shortcut id="panel.toggle_view_mode" /> to switch views in the
+active panel.
 
 - **List view**, with name, size and date columns. Click a column header to sort.
 - **Grid view**, with a thumbnail card per item: images and videos show a
   preview, other files show their icon.
 
-<Screenshot name="grid-view" alt="A folder of photos in grid view, with a thumbnail card per file" />
+<Screenshot name="grid-view" alt="A folder of photos with a thumbnail card per file and Grid view selected in the source bar" />
 
 In grid view the arrow keys move in two dimensions, and
 <kbd>Shift</kbd>+<kbd>Left</kbd> / <kbd>Shift</kbd>+<kbd>Right</kbd> extend the
 selection sideways.
 
-Grid view needs real files to make thumbnails, so it isn't available inside
-archives, search results or virtual sources such as Processes.
+The **Grid view** button is disabled in sources without thumbnail support,
+such as archives, search results and Processes.
 
 To keep each panel's view mode across restarts, turn on **Save panel listing
 mode (list / grid) per panel across sessions** in **Settings → General**

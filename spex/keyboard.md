@@ -150,6 +150,18 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
 
 ---
 
+## Source bar controls
+
+Clicking List, Grid, Show hidden files or Calculate folder sizes acts on the
+displayed tab of that panel and preserves the active panel and current focus,
+including focus in a filter input. Clicking the selected view sends no intent.
+The buttons are outside the Tab order. The existing registry commands
+`panel.toggle_view_mode`, `panel.toggle_hidden` and
+`panel.selection.calculate_sizes` provide keyboard access for the active panel.
+Filter inputs and covering modals retain their normal input ownership. The
+covered buttons are disabled. The pressed and busy states reflect backend
+state, including after a rejected action.
+
 ## Panel selection and folder sizes
 
 Panel tab reordering is mouse-only. During an active tab drag, Escape cancels

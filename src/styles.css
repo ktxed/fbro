@@ -1063,6 +1063,7 @@ textarea,
 }
 
 .panel__volumes {
+  container-type: inline-size;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -1085,6 +1086,62 @@ textarea,
 
 .panel__volumes-list::-webkit-scrollbar { display: none; }
 
+.panel__view-controls {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 0 6px;
+  border-left: 1px solid var(--border-strong);
+}
+
+.panel__view-controls button {
+  appearance: none;
+  font: inherit;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: min(20px, var(--row-height));
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: color-mix(in srgb, var(--text-dim) 65%, var(--text));
+  background: transparent;
+  cursor: pointer;
+}
+
+.panel__view-modes {
+  display: flex;
+}
+
+.panel__view-modes button {
+  width: 27px;
+  border-color: var(--border-strong);
+}
+
+.panel__view-modes button:first-child { border-radius: 3px 0 0 3px; }
+.panel__view-modes button:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
+
+.panel__view-controls button:enabled:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+
+.panel__view-controls button:is([aria-pressed="true"], [aria-busy="true"]) {
+  z-index: 1;
+  border-color: var(--border-focus);
+  background: var(--bg-drop);
+  color: var(--text-path);
+}
+
+.panel__view-controls button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+@container (width < 350px) {
+  .panel__view-controls { gap: 1px; padding: 0 2px; }
+  .panel__view-controls button { width: 21px; }
+}
+
 .panel__volumes-arrow {
   flex-shrink: 0;
   background: none;
@@ -1105,6 +1162,13 @@ textarea,
 .panel__volumes-arrow:not(:disabled):hover {
   background: var(--bg-focused);
   color: var(--text);
+}
+
+@container (width < 180px) {
+  .panel__volumes-arrow { padding: 0; width: min(14px, 11cqw); }
+  .panel__view-controls { gap: 0; padding: 0 1px; }
+  .panel__view-controls button { width: min(18px, 14cqw); }
+  .panel__volumes-arrow svg, .panel__view-controls svg { max-width: 100%; }
 }
 
 .panel__volume-btn {

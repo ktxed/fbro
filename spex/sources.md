@@ -275,6 +275,19 @@ source that contains it. The only one today is the notes store's folder
 make one path reachable under two ids and lose features that require
 `kind == "filesystem"` (Git, sharing, global selections).
 
+In ordinary list and grid listings, four controls stay fixed at the right end
+of each panel's source bar, after the scroll arrows. The source strip scrolls
+independently, including when a remote label expands, and the row keeps its
+height. The controls show List, Grid, Show hidden files and Calculate folder
+sizes, in that order.
+
+The buttons target the displayed tab in their own panel. List and Grid reflect
+its rendered view and the eye reflects `showHidden`. Grid is disabled when the
+source lacks thumbnail support. The calculator indicates work while the tab
+has pending size calculations. It is available on mounted local filesystems
+and ZIP/7z archives, subject to the backend's driver check. See the
+[keyboard and focus rules](keyboard.md#source-bar-controls).
+
 Remote fbro sources expose the same source menu with Force reconnect, Sharing
 settings…, Disconnect and Remove source; see [Remote fbro](remote-fbro.md)
 ("Source menu"). Remove source drops only that source for the session.

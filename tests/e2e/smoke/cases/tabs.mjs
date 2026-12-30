@@ -248,7 +248,30 @@ export async function runTabsFlow(browser, observer) {
     await browser.releaseActions();
     await waitFor(async () => (await snapshot(observer)).tabPanelIds.length === prior.length + 1,
       { label: "empty strip double click creates tab" });
-    created.push(observer.state.slots.left.tabPanelIds.find((id) => !prior.includes(id)));
+    const listing = observer.state.slots.left.tabPanelIds.find((id) => !prior.includes(id));
+    created.push(listing);
+
+    // The double-click created this listing through the GUI, so its client
+    // receives the scan completion that enables the view buttons.
+    const originalView = observer.state.panels[originalActive].viewMode;
+    await browser.execute(() => document.querySelector('[data-panel-id="right"]').focus());
+    await waitFor(async () => (await snapshot(observer)) && observer.state.focus === "right",
+      { label: "other panel active before changing the new tab's view" });
+    for (const colorScheme of ["fbro-dark", "daylight"]) {
+      observer.sendIntent("SetGeneralOption", undefined, { key: "colorScheme", value: colorScheme });
+      await waitFor(() => browser.execute(scheme => document.querySelector(".app")?.dataset.colorScheme === scheme, colorScheme),
+        { label: `source bar in ${colorScheme}` });
+      const mode = observer.state.panels[listing].viewMode === "grid" ? "list" : "grid";
+      const view = await browser.$(`[data-panel-id="${listing}"] [data-testid="panel-view-${mode}"]`);
+      await view.waitForClickable();
+      await view.click();
+      await waitFor(async () => (await view.getAttribute("aria-pressed")) === "true",
+        { label: `${colorScheme} view change on displayed tab ${listing}` });
+      await snapshot(observer);
+      assert.equal(observer.state.panels[listing].viewMode, mode);
+      assert.equal(observer.state.panels[originalActive].viewMode, originalView);
+      assert.equal(observer.state.focus, "right");
+    }
 
     // Tab context menu (mouse only): Duplicate copies the clicked tab right
     // after it, Close closes it, Escape dismisses and keeps the listing focus.

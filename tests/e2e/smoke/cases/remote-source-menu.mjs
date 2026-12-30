@@ -1,5 +1,7 @@
+import assert from "node:assert/strict";
 import { clickSource, pressWindowKey } from "../browser.mjs";
 import { cssString, waitFor } from "../wait.mjs";
+import { sourceBarGeometry } from "./panel-resize.mjs";
 
 const MENU = '[data-testid="source-context-menu"]';
 
@@ -45,6 +47,33 @@ export async function runRemoteSourceMenu(browser, observer, panelId, source) {
   await clickSource(browser, panelId, source.id);
   await waitFor(() => observer.state.panels[panelId]?.sourceId === source.id,
     { timeout: 10_000, label: "remote source active before opening its menu" });
+
+  const panel = `[data-testid="panel-${panelId}"]`;
+  await browser.$(panel + ' [data-testid="panel-show-hidden"]').waitForEnabled();
+  assert.equal(await browser.$(panel + ' [data-testid="panel-folder-sizes"]').isEnabled(), false);
+
+  // Docker hostnames can be short. Constrain only the collapsed label so
+  // the real overflow detector and expand/collapse buttons are exercised.
+  const remote = volumeSelector(panelId, source.id);
+  await browser.execute(selector => {
+    const style = document.createElement("style");
+    style.id = "smoke-remote-label";
+    style.textContent = selector + ":not(.panel__remote-volume--expanded) { max-width: 12ch; }";
+    document.head.append(style);
+  }, remote);
+  try {
+    const toggle = await browser.$(remote + " .panel__remote-volume-toggle");
+    await toggle.waitForExist();
+    const before = await sourceBarGeometry(browser, panelId);
+    await toggle.click();
+    await browser.$(remote + ".panel__remote-volume--expanded").waitForExist();
+    const expanded = await sourceBarGeometry(browser, panelId);
+    assert.deepEqual(expanded.group, before.group);
+    assert.equal(expanded.height, before.height);
+    await toggle.click();
+  } finally {
+    await browser.execute(() => document.getElementById("smoke-remote-label")?.remove());
+  }
 
   // Right-click shows the four remote actions; Escape closes and returns focus.
   await openMenuByRightClick(browser, panelId, source.id);

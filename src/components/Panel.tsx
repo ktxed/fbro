@@ -20,7 +20,7 @@ import {
   PANEL_SHORTCUT_COMMAND_IDS,
 } from "../commands/interactive";
 import { useAppDispatch, useAppState } from "../store";
-import { IconChevronDown, IconChevronUp, IconChevronRight, IconChevronLeft, IconArrowUpRight, IconX, IconAlertTriangle, IconActivity, IconHistory, IconGitBranch, IconGitCompare, IconLock, IconMinus, IconNetwork, IconListCheck, IconPlus, IconRestore, IconCopy, IconPhoto, IconTrash, IconPencil, IconCursorText, IconRobot, IconArrowsMove, IconFolderOpen, IconFolder, IconFile, IconNotes } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronUp, IconChevronRight, IconChevronLeft, IconArrowUpRight, IconX, IconAlertTriangle, IconActivity, IconHistory, IconGitBranch, IconGitCompare, IconLock, IconMinus, IconNetwork, IconListCheck, IconPlus, IconRestore, IconCopy, IconPhoto, IconTrash, IconPencil, IconCursorText, IconRobot, IconArrowsMove, IconFolderOpen, IconFolder, IconFile, IconNotes, IconList, IconLayoutGrid, IconEye, IconCalculator } from "@tabler/icons-react";
 import { contextualEntryIsSelected, contextualOperationAvailable, resolveContextualTarget, type ContextualTarget } from "../contextualOperations";
 
 // Maps Source.iconName (BE-provided) to a Tabler icon component for rendering
@@ -369,7 +369,61 @@ interface PanelProps {
   externalDragHovered: boolean;
 }
 
-function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, client }: {
+function PanelViewControls({ panel, client, blocked }: {
+  panel: PanelState;
+  client: WsClient;
+  blocked: boolean;
+}) {
+  const state = useAppState();
+  const dispatch = useAppDispatch();
+  const context = { state, dispatch, client, panel, panelId: panel.panelId };
+  const source = state.sources[panel.sourceId];
+  const supportsSizes = (source?.kind === "filesystem" && source.mounted) || isArchiveSourceId(panel.sourceId);
+  const grid = panel.viewMode === "grid" && panel.supportsThumbnails;
+  const busy = panel.calculatingSize.length > 0;
+
+  function control(label: string, command: string, { available = true, selected = false } = {}) {
+    const disabled = blocked || panel.status !== "ready" || !available;
+    const binding = formatPrimaryBinding(state.commands[command]);
+    const hint = command === "panel.toggle_view_mode" ? "toggles the active panel’s view" : "on the active panel";
+    return {
+      tabIndex: -1,
+      disabled,
+      "aria-label": label,
+      title: binding ? `${label} · ${binding} ${hint}` : label,
+      onClick: () => {
+        if (!disabled && !selected) executeCommand(command, context);
+      },
+    };
+  }
+
+  return (
+    <div className="panel__view-controls" role="group" aria-label={`View controls for the ${panel.slotId} panel`}
+      onMouseDown={event => event.preventDefault()}>
+      <div className="panel__view-modes">
+        <button type="button" data-testid="panel-view-list" aria-pressed={!grid}
+          {...control("List view", "panel.toggle_view_mode", { selected: !grid })}>
+          <IconList size={15} aria-hidden />
+        </button>
+        <button type="button" data-testid="panel-view-grid" aria-pressed={grid}
+          {...control("Grid view", "panel.toggle_view_mode", { available: panel.supportsThumbnails, selected: grid })}>
+          <IconLayoutGrid size={15} aria-hidden />
+        </button>
+      </div>
+      <button type="button" data-testid="panel-show-hidden" aria-pressed={panel.showHidden}
+        {...control("Show hidden files", "panel.toggle_hidden")}>
+        <IconEye size={15} aria-hidden />
+      </button>
+      <button type="button" data-testid="panel-folder-sizes" aria-busy={busy}
+        {...control(busy ? "Toggle folder size calculations" : "Calculate folder sizes", "panel.selection.calculate_sizes", { available: supportsSizes })}>
+        <IconCalculator size={15} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, client, blocked }: {
+  blocked: boolean;
   sources: Record<string, Source>;
   panel: PanelState;
   onNavigateToSource: (sourceId: string) => void;
@@ -384,17 +438,12 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
   const [expandedRemoteIds, setExpandedRemoteIds] = useState<Set<string>>(() => new Set());
   const [overflowingRemoteIds, setOverflowingRemoteIds] = useState<Set<string>>(() => new Set());
 
-  const updateArrows = () => {
+  const updateArrows = useCallback(() => {
     const el = listRef.current;
     if (!el) return;
     setCanLeft(el.scrollLeft > 0);
     setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-  };
-
-  useEffect(() => {
-    const id = setTimeout(updateArrows, 0);
-    return () => clearTimeout(id);
-  }, [sources]);
+  }, []);
 
   const updateRemoteOverflow = useCallback(() => {
     const el = listRef.current;
@@ -421,11 +470,18 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
   }, [expandedRemoteIds]);
 
   useLayoutEffect(() => {
-    updateRemoteOverflow();
-    const onResize = () => updateRemoteOverflow();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [sources, expandedRemoteIds, updateRemoteOverflow]);
+    const strip = listRef.current;
+    if (!strip) return;
+    // The divider changes the viewport. Zoom and remote expansion can
+    // change just the content width. Neither should undo manual scrolling.
+    const observer = new ResizeObserver(() => {
+      updateArrows();
+      updateRemoteOverflow();
+    });
+    observer.observe(strip);
+    for (const item of strip.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, [sources, pinnedLocations, updateArrows, updateRemoteOverflow]);
 
   // Keep the active source visible when it changes (Next Source, navigation, …).
   useLayoutEffect(() => {
@@ -439,10 +495,13 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
     if (rect.left < box.left) el.scrollLeft -= box.left - rect.left;
     else if (rect.right > box.right) el.scrollLeft += rect.right - box.right;
     updateArrows();
-  }, [panel.sourceId, sources]);
+  }, [panel.sourceId, sources, updateArrows]);
 
   const scroll = (dir: number) => {
-    listRef.current?.scrollBy({ left: dir * 80, behavior: "smooth" });
+    const strip = listRef.current;
+    if (!strip) return;
+    // On very narrow splits a fixed step could skip entire sources.
+    strip.scrollBy({ left: dir * Math.min(80, strip.clientWidth), behavior: "smooth" });
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -602,6 +661,9 @@ function VolumeHeader({ sources, panel, onNavigateToSource, onMountSource, clien
           .map(renderPinned)}
       </div>
       <button className="panel__volumes-arrow" disabled={!canRight} tabIndex={-1} onClick={() => scroll(1)}><IconChevronRight size={14} /></button>
+      {(panel.viewMode === "list" || panel.viewMode === "grid") && (
+        <PanelViewControls panel={panel} client={client} blocked={blocked} />
+      )}
     </div>
   );
 }
@@ -2860,7 +2922,7 @@ export function Panel({
 
       {gitOpen && panel.git && <GitModal panelId={panelId} git={panel.git} client={client} activity={gitActivity} onActivityChange={beginGitActivity} onClose={closeGitModal} />}
 
-      <VolumeHeader sources={sources} panel={panel} client={client} onNavigateToSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("NavigateToSource", panelId, { sourceId }); }} onMountSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("MountSource", panelId, { sourceId }); }} />
+      <VolumeHeader sources={sources} panel={panel} client={client} blocked={modalActive} onNavigateToSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("NavigateToSource", panelId, { sourceId }); }} onMountSource={(sourceId) => { shouldFocusFilterRef.current = false; client.sendIntent("MountSource", panelId, { sourceId }); }} />
 
       {geo ? <Suspense fallback={<div className="geo-map">Loading map…</div>}>
         <GeoMap key={panelId + panel.path} panel={panel} client={client} navigation={geoNavigation}

@@ -47,6 +47,24 @@ export async function runArchiveFlow(browser, observer) {
   await browser.keys("Enter");
   await observer.waitForPanelShadow("left");
   await observer.waitForEntry("left", "archive-root", "directory");
+  const left = '[data-testid="panel-left"]';
+  const grid = await browser.$(left + ' [data-testid="panel-view-grid"]');
+  const calculator = await browser.$(left + ' [data-testid="panel-folder-sizes"]');
+  await calculator.waitForClickable();
+  if (await grid.isEnabled()) throw new Error("ZIP listing offered thumbnail view");
+  const from = observer.messages.length;
+  observer.sendIntent("SetPanelViewMode", "left", { mode: "grid" });
+  await waitFor(() => observer.messages.slice(from).some(message =>
+    message.type === "Error" && message.code === "InvalidIntent"), { label: "archive rejects Grid" });
+  if (await grid.getAttribute("aria-pressed") !== "false"
+      || await browser.$(left + ' [data-testid="panel-view-list"]').getAttribute("aria-pressed") !== "true") {
+    throw new Error("ZIP listing lost its List indicator after rejected Grid");
+  }
+  await calculator.click();
+  await waitFor(async () => {
+    observer.sendIntent("RequestStateSnapshot");
+    return observer.state.panels.left.entries.find(entry => entry.name === "archive-root")?.size === 16;
+  }, { label: "archive calculator sizes nested payload" });
   await waitFor(
     async () => (await browser.$('[data-testid="panel-left"]')).isFocused(),
     {
