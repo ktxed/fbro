@@ -174,6 +174,19 @@ export async function runGitFlow(browser, observer) {
 
   const gitButton = await browser.$('[data-testid="panel-left"] .panel__git-btn');
   await gitButton.waitForClickable({ timeout: 10_000 });
+  await gitButton.moveTo();
+  await waitFor(() => browser.execute(() => {
+    const tooltip = document.getElementById("git-chip-left");
+    if (!tooltip) return false;
+    const selected = document.querySelector('[data-testid="panel-left"] .panel__view-modes [aria-pressed="true"]');
+    const { x, y, width, height } = selected.getBoundingClientRect();
+    // Include the normally click-through tooltip in the browser's hit test.
+    const previous = tooltip.style.pointerEvents;
+    tooltip.style.pointerEvents = "auto";
+    const top = document.elementFromPoint(x + width / 2, y + height / 2);
+    tooltip.style.pointerEvents = previous;
+    return tooltip.contains(top);
+  }), { timeout: 5_000, label: "branch tooltip above the selected source bar view" });
   await gitButton.click();
   const gitModal = await browser.$(".git-modal");
   await gitModal.waitForDisplayed({ timeout: 10_000 });

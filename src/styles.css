@@ -1088,6 +1088,8 @@ textarea,
 
 .panel__view-controls {
   display: flex;
+  /* Keep pressed and busy buttons above their neighbors but below panel tooltips. */
+  isolation: isolate;
   flex: 0 0 auto;
   gap: 4px;
   padding: 0 6px;
