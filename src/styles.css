@@ -2899,99 +2899,167 @@ textarea,
   gap: 2px;
 }
 
-.jobs-bar__arrow {
-  flex-shrink: 0;
-  background: none;
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  cursor: pointer;
-  padding: 2px 5px;
-  border-radius: 2px;
+.jobs-bar__window {
   display: flex;
   align-items: center;
-  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
-.jobs-bar__arrow:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.jobs-bar__arrow:not(:disabled):hover {
-  background: var(--bg-focused);
-  color: var(--text);
-  border-color: var(--border-focus);
-}
-
-.jobs-bar__job {
+.jobs-bar button {
   appearance: none;
   font: inherit;
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 80px;
-  max-width: 240px;
-  background: var(--bg-footer);
-  border: 1px solid var(--border);
-  color: var(--text-dim);
-  cursor: pointer;
-  padding: 3px 6px;
-  font-size: var(--font-size);
-  font-family: inherit;
+  justify-content: center;
+  background: transparent;
+  border: none;
   border-radius: 2px;
-  overflow: hidden;
+  color: var(--text);
+  cursor: pointer;
 }
 
-.jobs-bar__job:hover {
+.jobs-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.jobs-bar button:focus-visible {
+  outline: 2px solid var(--text-info-strong);
+  outline-offset: -2px;
+}
+
+.jobs-bar .jobs-bar__arrow {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  padding: 2px 5px;
+}
+
+.jobs-bar__arrow:not(:disabled):hover {
   background: var(--bg-focused);
-  color: var(--text);
   border-color: var(--border-focus);
 }
 
+.jobs-bar__job {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  /* Keep room for the controls and a short label. Scroll the five-job
+     window horizontally when the minimums no longer fit at this zoom. */
+  min-width: min-content;
+  max-width: calc(48ch + 48px);
+  padding-right: 4px;
+  background-color: var(--bg-footer);
+  background-image: linear-gradient(to right,
+    var(--bg-drop) 0 var(--job-progress, 0%),
+    transparent var(--job-progress, 0%) 100%);
+  border: 1px solid var(--border-focus);
+  border-radius: 4px;
+}
+
+.jobs-bar__job:hover,
 .jobs-bar__job--active {
-  border-color: var(--accent);
-  color: var(--text);
+  border-color: var(--text-info-strong);
 }
 
 .jobs-bar__job--queue {
-  border-color: var(--border-focus);
-  color: var(--text);
   max-width: 300px;
 }
 
-.jobs-bar__job-label {
+.jobs-bar__job-body {
+  position: relative;
+  display: flex;
   flex: 1;
-  min-width: 0;
+  flex-direction: column;
+}
+
+.jobs-bar__job-open {
+  flex-direction: column;
+  padding: 0 4px 0 8px;
+  min-height: 22px;
+}
+
+.jobs-bar__job--queue .jobs-bar__job-open {
+  flex: 1;
+}
+
+.jobs-bar__job-summary,
+.jobs-bar__job--queue .jobs-bar__job-open {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  white-space: nowrap;
+}
+
+.jobs-bar__job-summary svg {
+  flex-shrink: 0;
+}
+
+.jobs-bar__job-label {
+  flex: 1 0 6ch;
+  width: 6ch;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   text-align: left;
 }
 
 .jobs-bar__job-pct {
   flex-shrink: 0;
-  color: var(--accent);
-  font-size: var(--font-size);
+  color: var(--text-info);
 }
 
-.jobs-bar__search {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  text-align: left;
+:is([data-color-scheme="daylight"], [data-color-scheme-base="daylight"]) .jobs-bar__job-pct {
+  color: var(--text-info-strong);
 }
 
-.jobs-bar__search-summary {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
+.jobs-bar__job-pct--numeric {
+  flex: 0 0 4ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.jobs-bar__job-action {
+  flex: 0 0 24px;
+  height: 22px;
+}
+
+.jobs-bar__job-action:not(:disabled):hover {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+  color: var(--text-info-strong);
+}
+
+.jobs-bar__job-close:not(:disabled):hover {
+  color: var(--text-danger);
+}
+
+/* The group paints the fill. Keep the accessible progress separate from
+   the buttons and let pointer events reach the open action underneath. */
+.jobs-bar__job-progress {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.jobs-bar__job-open:has(+ .search-progress) {
+  padding-bottom: 9px;
+}
+
+.jobs-bar__job-body .search-progress {
+  position: absolute;
+  inset: auto 4px 3px 8px;
+  pointer-events: none;
 }
 
 .jobs-bar__search-path {
+  width: 0;
+  min-width: 100%;
+  text-align: left;
   color: var(--text-dim);
   font-size: calc(var(--font-size) - 1px);
   overflow: hidden;
@@ -3027,25 +3095,6 @@ textarea,
 @keyframes search-progress-activity {
   from { left: -25%; }
   to { left: 100%; }
-}
-
-.jobs-bar__job-close {
-  flex-shrink: 0;
-  color: var(--text-dim);
-  font-size: var(--font-size);
-  line-height: 1;
-  padding: 0 3px;
-  border-radius: 2px;
-}
-
-.jobs-bar__job-close:hover {
-  color: var(--text-danger);
-  background: color-mix(in srgb, var(--text-danger) 15%, transparent);
-}
-
-.jobs-bar__job-open:hover {
-  color: var(--accent);
-  background: rgba(74, 158, 255, 0.12);
 }
 
 /* ── Modal ───────────────────────────────────────────────────────────────── */

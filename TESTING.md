@@ -22,6 +22,7 @@ npm run test:selection-mask
 npm run test:tabs
 npm run test:modal-keyboard
 npm run test:keyboard-shortcuts
+node --test --test-isolation=none tests/job-progress.test.mjs
 node --test tests/check-version.test.mjs
 node --test tests/clean.test.mjs
 cargo test --manifest-path src-tauri/Cargo.toml --locked
@@ -33,9 +34,10 @@ There is no separate frontend lint command. The Node tests cover build metadata,
 release-version consistency, the `npm run clean` script, notification
 history/toast projection, selection-mask prompt defaults, stale tab-update
 rejection, and cyclic keyboard navigation (including empty-bookmark
-navigation). Rust tests
-cover backend behavior and adapters;
-the last command checks the optional local-filesystem spy helper.
+navigation). Job progress tests check that bytes take precedence over reported
+percentages and then file counts, including measured zero, rounding, bounds,
+unknown totals and non-finite values. Rust tests cover backend behavior and
+adapters. The last command checks the optional local-filesystem spy helper.
 
 For dependency changes, also run `npm audit`. With `cargo-audit` installed,
 audit both Rust lockfiles:
@@ -126,7 +128,7 @@ FBRO_E2E_REMOTE_ONLY=1 GDK_BACKEND=wayland npm run e2e:smoke:local_debug
 | `FBRO_E2E_PANEL_SELECTION_ONLY=1` | Space selection, folder sizes, Shift+Space targeting, source bar controls, mask selection, and keyboard ownership in list/grid views |
 | `FBRO_E2E_SELECTION_MASK_ONLY=1` | Select/Deselect Files masks, defaults, keyboard/focus ownership, and full windowed-list matching |
 | `FBRO_E2E_NOTIFICATIONS_ONLY=1` | Notification publication, FIFO toasts, history, clear, keyboard focus, and reload |
-| `FBRO_E2E_FILE_OP_ERRORS_ONLY=1` | Copy/move/delete error decisions, skip behavior, skipped reporting, and focus restoration |
+| `FBRO_E2E_FILE_OP_ERRORS_ONLY=1` | Paused background copy, jobs bar progress and resume, file operation errors, skip reporting and focus restoration |
 | `FBRO_E2E_INLINE_PREVIEW_ONLY=1` | Repeat keyboard thumbnail navigation ten times, checking re-anchoring and dismissal at a text file |
 | `FBRO_E2E_LIVE_ANCHOR_ONLY=1` | Live date-sort prepend after zoom, checking cursor offset, selection and row stripe with normal and deferred animation frames |
 | `FBRO_E2E_JOURNAL_SORT_ONLY=1` | Journal sort order, remembered preferences, panels/tabs, reload, root isolation, and reset |
@@ -162,6 +164,7 @@ coverage reference.
 | Diff viewer | `diff.mjs` | Up/Down scroll an entirely new file in split and unified views; split panes stay synchronized; find (F) counts, steps, reports no matches and Escape closes find before the window; the chosen split/unified view is saved and a reopened diff window uses it |
 | Local files and UI | `local.mjs` | Create (New File refuses an existing file or folder name and leaves it untouched), copy, overwrite, rename, delete, context-menu Set Permissions, sort, filtering, empty-folder suggestions, settings, bookmarks, Bros, clipboard feedback, About (including the User guide button leaving the dialog open), the keyboard cheat sheet (first palette entry, `?` toggle, no button-bar duplicates, inert panel, focus return), grid navigation, and symlink routes |
 | File operation errors | `file-op-errors.mjs` (focused with `FBRO_E2E_FILE_OP_ERRORS_ONLY=1`) | A forced read failure opens the error decision with Retry focused; the covered panel ignores keys; `S` skips without creating a destination or removing the source; the terminal lists the skipped path and reason, an explicit-Skip toast is published, and closing restores the originating panel focus. The fixture makes the source unreadable with `chmod 000`; this relies on the e2e backend running as uid 1000, since root ignores file modes. Rust unit tests in `jobs/file_ops.rs` cover real access errors on Unix (`tests::access`: an unreadable source prompts and Skip copies the rest, Retry succeeds once access is restored, a read-only destination folder with the Skip policy records every file; skipped when run as root), plus, with injected driver failures, Retry, explicit Skip, Skip all, the Skip policy, delete with a failing child, move source safety for conflict/progress/error skips and full moves, source-removal failure, and symlink-to-folder deletion. |
+| Jobs bar | `file-op-errors.mjs` | A paused background copy has matching 0% fill and accessible value. The file name, destination and Paused label survive panel navigation. Enter on Resume sends one request for that job without opening its dialog. The test checks the copied contents and focus return to the active listing. |
 | Folder size cache | `local.mjs` | Change and restore the panel and explorer cache durations independently in General settings. |
 | Panel width | `panel-resize.mjs` | Backend-snapped 5% divider steps and minimum clamp shared between clients, rendered width following the split, a larger minimum pulling the divider back, divider drag with the percentage overlay, and palette Move Panel Divider Left / Reset Panel Widths. Source bar controls stay fixed while the narrow or zoomed source strip scrolls, with usable arrows and stable row height. Rust tests cover snapping. Not yet run on macOS/Windows. |
 | Bottom button bar | `button-bar.mjs` | Keyboard toggle in Settings → Display, palette recovery while hidden, backend-confirmed state shared between clients, frontend reload with the bar hidden, reclaimed layout space in both themes, file shortcuts and zoom while hidden, modal guards, opener restoration, and invalid-setting rejection. Rust settings tests cover older-file defaults and persistence round-trips. |

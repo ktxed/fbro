@@ -105,7 +105,7 @@ export async function runSearchActivityFlow(browser, observer) {
       throw new Error("Background search chip did not show its estimate");
     }
     // Keyboard activation reopens the job at the same backend estimate.
-    await browser.execute(jobId => document.querySelector(`[data-job-id="${jobId}"]`)?.focus(), jobId);
+    await browser.execute(el => el.querySelector('[data-testid="job-open"]').focus(), chip);
     await browser.keys("Enter");
     await activity.waitForDisplayed({ timeout: 10_000 });
     await browser.execute(() => document.querySelector('[data-command-id="search.cancel"]')?.focus());
@@ -136,7 +136,7 @@ export async function runSearchActivityFlow(browser, observer) {
     if (await completedChip.$('.search-progress__activity').isExisting()) {
       throw new Error("Completed search kept animating");
     }
-    await completedChip.click();
+    await completedChip.$('[data-testid="job-open"]').click();
     const summary = await browser.$('[data-testid="search-summary"]');
     await summary.waitForDisplayed({ timeout: 10_000 });
     if (!(await summary.getText()).includes("0 results found, 2 items scanned")) {
@@ -443,7 +443,7 @@ export async function runSearchActionsFlow(browser, observer) {
     const sourceId = observer.state.panels.left.sourceId;
     const jobId = sourceId.slice("search:".length);
     const remount = async () => {
-      await browser.$(`[data-testid="job-chip"][data-job-id="${jobId}"]`).click();
+      await browser.$(`[data-testid="job-chip"][data-job-id="${jobId}"] [data-testid="job-open"]`).click();
       await clickCommand(browser, "search.to-results");
       await observer.waitForSearchResultsMounted("left");
       await observer.waitForPanelReady("left");

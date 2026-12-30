@@ -31,8 +31,19 @@ so you can resume the copy later.
 
 ## The jobs bar
 
-While jobs are running, a bar above the button bar shows each one with its
-progress. Click a job to open its dialog again.
+The jobs bar sits above the button bar. For copies, moves and deletes it
+shows the file name or item count. Copies and moves also show the destination.
+Hover over a shortened label to see the full text.
+
+The fill behind the label and the percentage show overall progress. For a
+copy, the fill tracks bytes as they transfer, even for a single large file.
+If fbro can't measure progress yet, it leaves the bar empty and omits the
+percentage.
+
+Select the job's label to reopen its dialog, for example when it says
+**Needs input**. Where available, use **Pause** or **Resume** directly on
+the bar. The **×** cancels a running job or discards a finished search's
+results.
 
 ## The Jobs dialog
 
@@ -62,7 +73,7 @@ Expand a job to see its files. On a file row, <kbd>C</kbd> copies its full path
 and <kbd>G</kbd> jumps to its location in the panel. Press
 <Shortcut id="app.open_jobs" /> again or <kbd>Escape</kbd> to close the dialog.
 
-<Screenshot name="jobs-dialog" alt="The Jobs dialog showing a paused copy of a 6 GiB file at 5 percent" />
+<Screenshot name="jobs-dialog" alt="The Jobs dialog showing a paused copy of a 6 GiB video file" />
 
 ## The queue
 

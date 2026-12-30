@@ -471,6 +471,13 @@ must not lose focus to suggestions.
    window return remain explicit focus transitions; clearing an overlay guard
    alone does not refocus the panel, and there is no hover or polling recovery.
 
+Each job in the jobs bar groups separate native buttons for opening the job,
+pausing or resuming it when supported, and cancelling it or discarding search
+results. Enter or Space activates only the focused button, once. The progress
+indicator takes no focus. Pause and Resume share one button so a state change
+preserves keyboard focus. If a focused control disappears, focus returns to
+the active listing unless another control or dialog has taken focus.
+
 Jobs headers accept Enter/Right to expand the file list and enter its first
 row. Right reenters an expanded list; Up/Down navigate its files, Home/End
 reach the first/last file, and PageUp/PageDown move by a file page. Pagination

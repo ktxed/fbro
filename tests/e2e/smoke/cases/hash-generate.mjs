@@ -102,7 +102,7 @@ export async function runHashGenerateFlow(browser, observer) {
   await browser.keys("Escape"); await panelFocus(browser);
   const chip = await browser.$('[data-testid="job-chip"][data-job-kind="hash-generate-bro"][data-job-state="Running"]');
   await chip.waitForDisplayed({ timeout: 5_000 }); const jobId = await chip.getAttribute("data-job-id");
-  await chip.click();
+  await chip.$('[data-testid="job-open"]').click();
   await expectModalFocus(browser, '[data-testid="hash-generate-dialog"] [data-command-id="job.close"]', "reopened generation focus");
   await browser.keys("Enter"); await panelFocus(browser);
   await (await browser.$(`[data-testid="job-chip"][data-job-id="${jobId}"] .jobs-bar__job-close`)).click();

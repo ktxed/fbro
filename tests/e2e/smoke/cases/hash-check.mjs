@@ -132,7 +132,7 @@ export async function runHashCheckFlow(browser, observer) {
   const chip = await browser.$('[data-testid="job-chip"][data-job-kind="hash-check-bro"][data-job-state="Running"]');
   await chip.waitForDisplayed({ timeout: 5_000 });
   const jobId = await chip.getAttribute("data-job-id");
-  await chip.click();
+  await chip.$('[data-testid="job-open"]').click();
   await expectModalFocus(browser, '[data-testid="hash-check-dialog"] [data-command-id="job.close"]', "reopened hash check close focus");
   await browser.keys("Enter");
   await expectPanelFocus(browser);
