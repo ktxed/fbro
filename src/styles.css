@@ -1518,7 +1518,8 @@ textarea,
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px 4px 10px;
+  /* Leave the remove button clear of the expanded WebKitGTK overlay scrollbar. */
+  padding: 4px 20px 4px 10px;
   cursor: pointer;
   min-width: 0;
 }

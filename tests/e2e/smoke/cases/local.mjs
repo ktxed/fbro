@@ -667,16 +667,22 @@ export async function verifyBookmarksKeyboardNavigation(browser, observer, aSrc,
     throw new Error("bookmark ArrowDown leaked through to the panel cursor");
   }
 
-  const heights = await browser.execute(() => {
+  const layout = await browser.execute(() => {
     const panel = document.querySelector('[data-testid="panel-left"]');
     const list = document.querySelector('[data-testid="bookmarks-popover"] [role="listbox"]');
+    const remove = list.querySelector('[data-selected="true"] .bookmarks-popover__item-remove');
     return {
       panel: panel?.getBoundingClientRect().height ?? 0,
-      list: list?.getBoundingClientRect().height ?? 0,
+      list: list.getBoundingClientRect().height,
+      scrollable: list.scrollHeight > list.clientHeight,
+      removeClearance: list.getBoundingClientRect().right - remove.getBoundingClientRect().right,
     };
   });
-  if (heights.list <= 0 || heights.list > heights.panel / 2 + 1) {
-    throw new Error(`bookmark list height ${heights.list} exceeds half its panel height ${heights.panel}`);
+  if (layout.list <= 0 || layout.list > layout.panel / 2 + 1) {
+    throw new Error(`bookmark list height ${layout.list} exceeds half its panel height ${layout.panel}`);
+  }
+  if (!layout.scrollable || layout.removeClearance < 16) {
+    throw new Error(`expected a scrolling bookmark list with room for the expanded overlay scrollbar: ${JSON.stringify(layout)}`);
   }
 
   await browser.keys("Enter");
