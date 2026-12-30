@@ -20,6 +20,26 @@ export async function runSharedToolbarFlow(browser, observer) {
   const placement = async (value) => {
     await browser.$(`[data-testid="toolbar-${value}"]`).click();
   };
+  const toolbarTab = '[data-testid="settings-tab-toolbar"]';
+  const menuSelector = '[data-testid="toolbar-context-menu"]';
+  const menuItem = '[data-testid="toolbar-menu-settings"]';
+  const panel = '[data-testid="panel-left"]';
+  const expectFocus = (selector) => waitFor(() => browser.execute(
+    (selector) => document.activeElement?.matches(selector), selector,
+  ), { label: `focus on ${selector}` });
+  const openMenu = async (selector) => {
+    await browser.$(selector).click({ button: "right" });
+    await browser.$(menuSelector).waitForDisplayed();
+    await expectFocus(menuSelector);
+    if (await browser.$(menuItem).getText() !== "Settings") throw new Error("Missing Settings menu entry");
+  };
+  const closeSettingsFromMenu = async () => {
+    await browser.$(`${toolbarTab}[aria-selected="true"]`).waitForDisplayed();
+    await browser.$(menuSelector).waitForDisplayed({ reverse: true });
+    await expectFocus(toolbarTab);
+    await browser.keys("Escape");
+    await expectFocus(panel);
+  };
   try {
     fs.mkdirSync(hostPath(folder), { recursive: true });
     fs.writeFileSync(hostPath(folder) + "/sample.txt", "Toolbar sample");
@@ -47,6 +67,15 @@ export async function runSharedToolbarFlow(browser, observer) {
       return bar?.nextElementSibling?.matches(".layout") && bar.querySelector("button")?.textContent.trim();
     }), { label: "top placement and label survive reload" });
     await clickEntry(browser, "left", "sample.txt");
+    await openMenu(".shared-toolbar button");
+    await pressWindowKey(browser, ",", modifier);
+    await expectFocus(menuSelector);
+    await browser.keys("Escape");
+    await browser.$(menuSelector).waitForDisplayed({ reverse: true });
+    await expectFocus(panel);
+    await openMenu(".shared-toolbar button");
+    await browser.keys("Enter");
+    await closeSettingsFromMenu();
     await browser.$('.shared-toolbar button[aria-label="ZIP"]').click();
     await browser.$('[data-testid="bro-dialog"] input[type="number"]').waitForDisplayed({ timeout: 10000 });
     if ((await browser.$$('[data-testid="bro-option"]')).length !== 1) throw new Error("Bro pin did not restrict options");
@@ -71,6 +100,13 @@ export async function runSharedToolbarFlow(browser, observer) {
       const bar = document.querySelector(".shared-toolbar");
       return bar?.nextElementSibling?.matches(".toolbar") && document.querySelectorAll(".shared-toolbar").length === 1;
     }), { label: "one shared toolbar above the classic bar" });
+    await openMenu(".toolbar [data-command-id='file.view']");
+    await browser.$(".context-menu__overlay").click();
+    await browser.$(menuSelector).waitForDisplayed({ reverse: true });
+    await expectFocus(panel);
+    await openMenu(".toolbar [data-command-id='file.view']");
+    await browser.$(menuItem).click();
+    await closeSettingsFromMenu();
     const path = originalPath;
     set({ placement: "bottom", items: [
       { kind: "command", id: "app.settings", showLabel: false },

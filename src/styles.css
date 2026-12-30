@@ -3691,6 +3691,15 @@ textarea,
   overflow-y: auto;
 }
 
+.context-menu--compact {
+  min-width: min(128px, calc(100vw - 16px));
+}
+
+.context-menu--compact .context-menu__item {
+  appearance: none;
+  font: inherit;
+}
+
 .context-menu__item {
   background: transparent;
   border: none;

@@ -180,7 +180,7 @@ export interface PendingContextMenu {
 
 export type EjectAction = "unmount-volume" | "eject-drive";
 
-/** Right-click menu on panel chrome: a tab chip or a breadcrumb segment. */
+/** Right-click menu on a tab, breadcrumb, or toolbar. */
 export type PendingChromeMenu = {
   panelId: string;
   anchorLeft: number;
@@ -189,6 +189,7 @@ export type PendingChromeMenu = {
   anchorBottom: number;
 } & (
   | { kind: "tab"; slotId: string; tabPanelId: string }
+  | { kind: "toolbar" }
   | {
       kind: "breadcrumb";
       /** Path copied by "Copy path". */

@@ -6,6 +6,7 @@ import { useNotifications } from "../notifications/service";
 import { useAppDispatch, useAppState, type AppState } from "../store";
 import type { ToolbarButton, ToolbarSettings } from "../ws/types";
 import type { WsClient } from "../ws/client";
+import { useToolbarContextMenu } from "./ChromeContextMenu";
 import { useModalStack } from "./ModalStack";
 
 export function toolbarDetails(item: ToolbarButton, state: AppState) {
@@ -74,11 +75,12 @@ export function SharedToolbar({ client, onOpenJobsView }: { client: WsClient; on
   const state = useAppState();
   const { hasActiveModal } = useModalStack();
   const activate = useToolbarAction(client, onOpenJobsView);
+  const openContextMenu = useToolbarContextMenu();
   const { items, placement, appearance } = state.settings.general.toolbar;
   if (!items.some(item => item.kind !== "separator")) return null;
   return (
     <div className={`shared-toolbar shared-toolbar--${placement}`} role="group" aria-label="Shared toolbar"
-      onMouseDown={event => event.preventDefault()}>
+      onMouseDown={event => event.preventDefault()} onContextMenu={openContextMenu}>
       {items.map((item, index) => {
         if (item.kind === "separator") return <span key={index} role="separator" aria-orientation="vertical" />;
         const { Icon, label, title, disabled, pressed } = toolbarDetails(item, state);

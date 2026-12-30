@@ -39,6 +39,11 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
   modal guard. A guarded panel suppresses keyboard actions and focus intents.
 - `Toolbar` uses the same conditions to suppress modal-opening and file-command
   shortcuts. Zoom shortcuts remain global.
+- Right-clicking the shared toolbar or bottom button bar opens the toolbar
+  context menu. Enter or Space opens Settings on the Toolbar tab. Escape or
+  an outside click dismisses the menu. Dismissal and closing Settings return
+  focus to the opener. The Settings command still opens the modal from the
+  keyboard.
 - Shared toolbar clicks preserve listing focus. Buttons are outside the Tab
   order. The command palette includes visible toolbar Bros, folders and
   programs by label, alongside the regular commands. Shift with click or

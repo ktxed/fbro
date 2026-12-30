@@ -25,6 +25,7 @@ import {
   IconTerminal,
   IconLogout,
 } from "@tabler/icons-react";
+import { useToolbarContextMenu } from "./ChromeContextMenu";
 import { useModalStack } from "./ModalStack";
 
 function isEditableTarget(target: EventTarget | null) {
@@ -67,6 +68,7 @@ export function Toolbar({ client, onOpenJobsView }: { client: WsClient; onOpenJo
   const state = useAppState();
   const dispatch = useAppDispatch();
   const { hasActiveModal } = useModalStack();
+  const openContextMenu = useToolbarContextMenu();
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -134,7 +136,7 @@ export function Toolbar({ client, onOpenJobsView }: { client: WsClient; onOpenJo
   };
 
   return (
-    <div className="toolbar">
+    <div className="toolbar" onMouseDown={(event) => event.preventDefault()} onContextMenu={openContextMenu}>
       {TOOLBAR_COMMAND_IDS.map((commandId) => {
         const command = getCommand(state.commands, commandId);
         const key = formatPrimaryBinding(command);
@@ -157,7 +159,6 @@ export function Toolbar({ client, onOpenJobsView }: { client: WsClient; onOpenJo
             tabIndex={-1}
             disabled={isDisabled}
             title={key ? `${key} — ${detail}` : detail}
-            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               if (isDisabled) return;
               executeCommand(commandId, {

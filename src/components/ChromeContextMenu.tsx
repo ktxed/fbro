@@ -1,15 +1,16 @@
 import { autoUpdate, flip, FloatingPortal, offset, shift, useFloating } from "@floating-ui/react";
-import { IconArrowBarToLeft, IconArrowBarToRight, IconClipboardCopy, IconCopyPlus, IconFolderOpen, IconSquareX, IconX, type Icon } from "@tabler/icons-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { IconArrowBarToLeft, IconArrowBarToRight, IconClipboardCopy, IconCopyPlus, IconFolderOpen, IconSettings, IconSquareX, IconX, type Icon } from "@tabler/icons-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useAppDispatch, useAppState, type AppState, type PendingChromeMenu } from "../store";
 import { useColorScheme } from "../theme/useColorScheme";
 import { useFocusReturn } from "../hooks/useFocusReturn";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { handoffFocusToOpener } from "../utils/focusReturn";
 import type { WsClient } from "../ws/client";
+import { useModalStack } from "./ModalStack";
 import { requestCloseTab, requestCloseTabs } from "./tabTitles";
 
-type ChromeMenuAction = "duplicate" | "close" | "close-others" | "close-left" | "close-right" | "copy-path" | "navigate";
+type ChromeMenuAction = "duplicate" | "close" | "close-others" | "close-left" | "close-right" | "copy-path" | "navigate" | "settings";
 
 interface ChromeMenuItem {
   action: ChromeMenuAction;
@@ -24,7 +25,27 @@ const ACTION_ICONS: Record<ChromeMenuAction, Icon> = {
   "close-right": IconArrowBarToRight,
   "copy-path": IconClipboardCopy,
   navigate: IconFolderOpen,
+  settings: IconSettings,
 };
+
+export function useToolbarContextMenu() {
+  const state = useAppState();
+  const dispatch = useAppDispatch();
+  const { hasActiveModal } = useModalStack();
+  return (event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (hasActiveModal || state.commandPaletteOpen || state.pendingContextMenu
+      || state.pendingSourceMenu || state.pendingChromeMenu || state.bookmarksOpen) return;
+    dispatch({ type: "OPEN_CHROME_MENU", menu: {
+      kind: "toolbar",
+      panelId: state.focus,
+      anchorLeft: event.clientX,
+      anchorRight: event.clientX,
+      anchorTop: event.clientY,
+      anchorBottom: event.clientY,
+    } });
+  };
+}
 
 /** A tab can be duplicated when the backend would clone it rather than open
  *  Home: a listing on a mounted local filesystem, outside an archive. */
@@ -40,6 +61,7 @@ function canDuplicateTab(state: AppState, panelId: string): boolean {
 }
 
 function menuItems(state: AppState, menu: PendingChromeMenu): ChromeMenuItem[] {
+  if (menu.kind === "toolbar") return [{ action: "settings", label: "Settings" }];
   if (menu.kind === "tab") {
     const slot = state.slots[menu.slotId];
     const index = slot?.tabPanelIds.indexOf(menu.tabPanelId) ?? -1;
@@ -61,8 +83,8 @@ function menuItems(state: AppState, menu: PendingChromeMenu): ChromeMenuItem[] {
   ];
 }
 
-/** Right-click menu for panel chrome — tab chips and breadcrumb segments.
- *  Mouse-opened only; focus stays with (and returns to) the panel listing. */
+/** Right-click menu for tabs, breadcrumbs, and toolbars.
+ *  Closing it returns focus to the opener. */
 export function ChromeContextMenu({ client, menu }: { client: WsClient; menu: PendingChromeMenu }) {
   const state = useAppState();
   const dispatch = useAppDispatch();
@@ -109,6 +131,10 @@ export function ChromeContextMenu({ client, menu }: { client: WsClient; menu: Pe
   const run = (item: ChromeMenuItem) => {
     handoffFocusToOpener(menuRef.current);
     close();
+    if (menu.kind === "toolbar") {
+      dispatch({ type: "OPEN_SETTINGS", tab: "toolbar" });
+      return;
+    }
     if (menu.kind === "tab") {
       const slot = state.slots[menu.slotId];
       if (!slot) return;
@@ -144,7 +170,7 @@ export function ChromeContextMenu({ client, menu }: { client: WsClient; menu: Pe
       event.stopPropagation();
       if (items.length === 0) return;
       setHighlighted((current) => event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
-    } else if (event.key === "Enter") {
+    } else if (event.key === "Enter" || (menu.kind === "toolbar" && event.key === " ")) {
       event.preventDefault();
       event.stopPropagation();
       const item = items[highlighted];
@@ -159,9 +185,10 @@ export function ChromeContextMenu({ client, menu }: { client: WsClient; menu: Pe
     <FloatingPortal>
       <div className="context-menu__overlay" data-color-scheme={colorScheme.id} data-color-scheme-base={colorScheme.base} style={{ colorScheme: colorScheme.mode }} onMouseDown={close} onContextMenu={(event) => event.preventDefault()}>
         <div
-          className="context-menu"
+          className={menu.kind === "toolbar" ? "context-menu context-menu--compact" : "context-menu"}
           ref={setMenuRef}
           role="menu"
+          aria-label={menu.kind === "toolbar" ? "Toolbar" : undefined}
           tabIndex={-1}
           onKeyDown={onKeyDown}
           data-testid={`${menu.kind}-context-menu`}
