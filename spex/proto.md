@@ -64,6 +64,14 @@ A `bro` stores a catalog `id` and `label`. A `bookmark` or `program` stores
 `path` and `label`. Invalid values return `BAD_SETTING` without modifying
 the row. Choosing or starting programs is local to the main desktop window.
 
+`SetGeneralOption { key: "toolbarBookmark", value: { path, pinned } }`
+updates bookmark shortcuts for one path on the current toolbar. `pinned: true`
+appends a shortcut with the saved bookmark's name and a visible label if one
+doesn't already exist. `pinned: false` removes all bookmark shortcuts for that
+path. The bookmark list, placement, and appearance are independent of this
+setting. Invalid arguments or a new pin for an unknown bookmark return
+`BAD_SETTING`. The authoritative `general.toolbar` arrives in the settings patch.
+
 Settings snapshots and settings-domain patches expose `general.showButtonBar`
 as a boolean. `SetGeneralOption { key: "showButtonBar", value: true | false }`
 updates and persists the application-wide bottom button bar visibility, then

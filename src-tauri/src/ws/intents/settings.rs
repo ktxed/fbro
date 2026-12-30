@@ -257,6 +257,26 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                     }
                 }
             }
+            "toolbarBookmark" => {
+                let (Some(path), Some(pinned)) = (
+                    arg_str(value, "path"),
+                    value.get("pinned").and_then(Value::as_bool),
+                ) else {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, "toolbarBookmark requires a path and a pinned boolean").await;
+                    return;
+                };
+                let state = &mut *state_guard;
+                if let Err(message) = state.settings.general.toolbar.set_bookmark_pinned(
+                    path,
+                    pinned,
+                    &state.bookmarks,
+                ) {
+                    drop(state_guard);
+                    bad_setting(ctx.tx, message).await;
+                    return;
+                }
+            }
             "showButtonBar" => {
                 let Some(v) = value.as_bool() else {
                     drop(state_guard);

@@ -6,8 +6,9 @@ import {
   shift,
   useFloating,
 } from "@floating-ui/react";
+import { IconPin, IconPinnedFilled } from "@tabler/icons-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useAppDispatch } from "../store";
+import { useAppDispatch, useAppState } from "../store";
 import { useColorScheme } from "../theme/useColorScheme";
 import type { BookmarkEntry } from "../ws/types";
 import type { WsClient } from "../ws/client";
@@ -31,6 +32,8 @@ export function BookmarksPopover({
   client,
 }: BookmarksPopoverProps) {
   const dispatch = useAppDispatch();
+  const { items: toolbarItems } = useAppState().settings.general.toolbar;
+  const pinnedPaths = new Set(toolbarItems.flatMap((item) => item.kind === "bookmark" ? [item.path] : []));
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -210,13 +213,23 @@ export function BookmarksPopover({
               className="bookmarks-popover__list"
               role="listbox"
               aria-label="Bookmarks"
+              aria-description="Press Right Arrow to focus the selected bookmark’s toolbar pin."
               aria-activedescendant={bookmarks[navigationIndex - 1] ? `bookmark-option-${navigationIndex - 1}` : undefined}
               tabIndex={0}
               onFocus={() => setNavigationIndex((current) => Math.max(1, current))}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowRight" || event.target !== event.currentTarget) return;
+                event.preventDefault();
+                event.currentTarget
+                  .querySelector<HTMLButtonElement>('li[data-selected="true"] .bookmarks-popover__item-pin')
+                  ?.focus({ preventScroll: true });
+              }}
               style={listMaxHeight === undefined ? undefined : { maxHeight: `${listMaxHeight}px` }}
             >
               {bookmarks.map((bm, index) => {
                 const selected = index + 1 === navigationIndex;
+                const pinned = pinnedPaths.has(bm.path);
+                const Pin = pinned ? IconPinnedFilled : IconPin;
                 return (
                   <li
                     key={bm.path}
@@ -228,12 +241,35 @@ export function BookmarksPopover({
                     className={`bookmarks-popover__item${bm.path === currentPath ? " bookmarks-popover__item--active" : ""}${selected ? " bookmarks-popover__item--selected" : ""}`}
                     onFocus={() => setNavigationIndex(index + 1)}
                     onMouseEnter={() => {
-                      if (listRef.current?.contains(document.activeElement)) setNavigationIndex(index + 1);
+                      if (listRef.current === document.activeElement) setNavigationIndex(index + 1);
                     }}
                     onClick={() => handleNavigate(bm.path)}
                   >
                     <span className="bookmarks-popover__item-name">{bm.name}</span>
                     <span className="bookmarks-popover__item-path">{bm.path}</span>
+                    <button
+                      type="button"
+                      className="bookmarks-popover__item-pin"
+                      data-testid="bookmark-toolbar-pin"
+                      tabIndex={-1}
+                      aria-label={`Pin ${bm.name || bm.path} to toolbar`}
+                      aria-pressed={pinned}
+                      title={pinned ? "Remove from toolbar" : "Add to toolbar"}
+                      onKeyDown={(event) => {
+                        if (event.key !== "ArrowLeft") return;
+                        event.preventDefault();
+                        listRef.current?.focus({ preventScroll: true });
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        client.sendIntent("SetGeneralOption", undefined, {
+                          key: "toolbarBookmark",
+                          value: { path: bm.path, pinned: !pinned },
+                        });
+                      }}
+                    >
+                      <Pin size={15} aria-hidden />
+                    </button>
                     <button
                       className="bookmarks-popover__item-remove"
                       onClick={(e) => handleRemove(bm.path, e)}

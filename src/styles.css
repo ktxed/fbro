@@ -1558,6 +1558,41 @@ textarea,
   min-width: 0;
 }
 
+.bookmarks-popover__item-pin {
+  appearance: none;
+  font: inherit;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.bookmarks-popover__item-pin[aria-pressed="true"] {
+  color: var(--text-highlight);
+}
+
+.bookmarks-popover__item:not(:hover) .bookmarks-popover__item-pin[aria-pressed="false"]:not(:focus) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bookmarks-popover__item-pin:hover,
+.bookmarks-popover__item-pin:focus-visible {
+  background: var(--border);
+}
+
+.bookmarks-popover__item-pin:focus-visible {
+  outline: 1px solid var(--border-focus);
+  outline-offset: -1px;
+}
+
 .bookmarks-popover__item-remove {
   appearance: none;
   flex-shrink: 0;

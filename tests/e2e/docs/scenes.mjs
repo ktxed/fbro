@@ -284,7 +284,16 @@ export const scenes = {
     await focusPanel(browser, "left");
     await browser.keys(["Control", "d"]);
     await browser.$('[data-testid="bookmarks-popover"]').then((el) => el.waitForDisplayed());
-    await shot(browser, "bookmarks");
+    const setPin = (pinned) => observer.sendIntent("SetGeneralOption", undefined, {
+      key: "toolbarBookmark", value: { path: demo.photos, pinned },
+    });
+    setPin(true);
+    try {
+      await browser.$('[data-testid="bookmark-toolbar-pin"][aria-pressed="true"]').waitForDisplayed();
+      await shot(browser, "bookmarks");
+    } finally {
+      setPin(false);
+    }
     await browser.keys("Escape");
   },
 

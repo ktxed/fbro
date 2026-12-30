@@ -685,6 +685,50 @@ export async function verifyBookmarksKeyboardNavigation(browser, observer, aSrc,
     throw new Error(`expected a scrolling bookmark list with room for the expanded overlay scrollbar: ${JSON.stringify(layout)}`);
   }
 
+  const toolbar = observer.state.settings.general.toolbar;
+  const setToolbar = (value) => observer.sendIntent("SetGeneralOption", undefined, { key: "toolbar", value });
+  const selectedRow = '[data-testid="bookmark-option"][data-selected="true"]';
+  const selectedPin = `${selectedRow} [data-testid="bookmark-toolbar-pin"]`;
+  const pinnedShortcut = `.shared-toolbar button[aria-label="${bookmarkNames[1]}"]`;
+  const waitForPin = (pinned) => waitFor(async () => (
+    await browser.$(selectedPin).getAttribute("aria-pressed") === String(pinned)
+    && await browser.$(pinnedShortcut).isExisting() === pinned
+  ), { label: `bookmark toolbar shortcut ${pinned ? "pinned" : "unpinned"}` });
+  const waitForPinOpacity = (opacity, label) => waitFor(() => browser.execute((selector, expected) => {
+    const pin = document.querySelector(selector);
+    return pin && getComputedStyle(pin).opacity === expected;
+  }, selectedPin, String(opacity)), { label });
+  try {
+    setToolbar({ ...toolbar, placement: "top" });
+    await waitFor(() => observer.state.settings.general.toolbar.placement === "top", { label: "visible shared toolbar" });
+    await browser.$(currentBookmarkToggle).moveTo();
+    await waitForPin(false);
+    await waitForPinOpacity(0, "unpinned bookmark pin is hidden when idle");
+    await browser.keys("ArrowRight");
+    await waitFor(() => browser.$(selectedPin).isFocused(), { label: "selected bookmark pin focus" });
+    await waitForPinOpacity(1, "unpinned bookmark pin is revealed by keyboard focus");
+    await browser.keys("Enter");
+    await waitForPin(true);
+    await waitFor(() => browser.$(selectedPin).isFocused(), { label: "bookmark pin keeps focus after activation" });
+    await browser.keys("ArrowLeft");
+    await waitFor(() => browser.$(bookmarkList).isFocused(), { label: "return to the pinned bookmark" });
+    await waitForPinOpacity(1, "filled pin remains visible when idle");
+    await browser.keys("ArrowRight");
+    await browser.keys(" ");
+    await waitForPin(false);
+    await browser.keys("ArrowLeft");
+    await waitFor(() => browser.$(bookmarkList).isFocused(), { label: "return to the selected bookmark" });
+    await waitForPinOpacity(0, "unpinning and returning to the list hides the pin");
+    await browser.$(selectedRow).moveTo();
+    await waitForPinOpacity(1, "unpinned bookmark pin is revealed on row hover");
+    await browser.$(selectedPin).click();
+    await waitForPin(true);
+    await browser.$(selectedPin).click();
+    await waitForPin(false);
+  } finally {
+    setToolbar(toolbar);
+  }
+
   await browser.keys("Enter");
   await observer.waitForPanelPath("left", bookmarkPaths[1]);
   await popover.waitForDisplayed({ timeout: 10_000, reverse: true });

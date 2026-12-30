@@ -35,7 +35,11 @@ active copies the visible label choices and returns to per-button mode.
 Command titles come from the registry. New commands default to icon only.
 Bros, bookmark paths and absolute program paths have editable labels visible
 by default. Folder pins copy the bookmarked path. Later bookmark edits leave
-that copy unchanged. See [the protocol](proto.md) for the wire shape.
+that copy unchanged. Each saved bookmark also has a pin toggle in the bookmark
+popover. A filled pin stays visible. An unpinned row reveals its pin on hover
+or when the button receives keyboard focus. The toggle uses the live toolbar
+setting and keeps the current placement, including Hidden. See
+[the protocol](proto.md) for the wire shape.
 
 ## Architecture
 

@@ -80,8 +80,10 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
   bookmark, and ArrowDown from the last bookmark returns to the action. An empty
   list keeps focus on the action. Adding/removing a bookmark returns focus to
   the action. The list has no active bookmark while the action is focused.
-  Enter opens the active list bookmark, while Enter or Space activates the
-  focused current-folder button natively. Escape closes the
+  Enter opens the active list bookmark. Right reveals and focuses its toolbar pin, and
+  Left returns focus to the list on the same bookmark. Enter or Space
+  activates the focused pin or current-folder button natively. Pinning keeps
+  the popover open and preserves focus. Escape closes the
   popover; while it is open the underlying panel and global commands are held
   back.
 - The **tab list** (`panel.tab.list`, Ctrl/Cmd+Shift+L, or the tab strip's count
