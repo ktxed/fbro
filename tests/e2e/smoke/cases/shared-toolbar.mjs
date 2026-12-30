@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import { backendPath, hostPath } from "../config.mjs";
 import { clickEntry, goToPanelPath, pressWindowKey, reloadBrowserApp, setTextInputValue } from "../browser.mjs";
 import { waitFor } from "../wait.mjs";
@@ -7,6 +8,7 @@ export async function runSharedToolbarFlow(browser, observer) {
   const originalPath = observer.state.panels.left.path;
   const folder = backendPath("a", "shared-toolbar-fixture");
   const originalScheme = observer.state.settings.general.colorScheme;
+  const originalFontSize = await browser.execute(() => parseFloat(getComputedStyle(document.body).fontSize));
   const previous = observer.state.settings.general.toolbar;
   const classic = observer.state.settings.general.showButtonBar;
   const modifier = await browser.execute(() => navigator.platform.startsWith("Mac")) ? { meta: true } : { ctrl: true };
@@ -108,7 +110,7 @@ export async function runSharedToolbarFlow(browser, observer) {
     await browser.$(menuItem).click();
     await closeSettingsFromMenu();
     const path = originalPath;
-    set({ placement: "bottom", items: [
+    set({ placement: "bottom", appearance: "perButton", items: [
       { kind: "command", id: "app.settings", showLabel: false },
       { kind: "bookmark", path, label: "Toolbar fixture", showLabel: false },
       { kind: "bro", id: "native:missing", label: "Missing Bro", showLabel: true },
@@ -117,6 +119,26 @@ export async function runSharedToolbarFlow(browser, observer) {
       const buttons = document.querySelectorAll(".shared-toolbar button");
       return buttons[1]?.title.includes(path) && buttons[1]?.textContent === "";
     }, path), { label: "icon-only bookmark exposes its complete path" });
+    for (const [scheme, size] of [["fbro-dark", 13], ["daylight", 20]]) {
+      observer.sendIntent("SetGeneralOption", undefined, { key: "colorScheme", value: scheme });
+      observer.sendIntent("SetFontSize", undefined, { value: size });
+      await waitFor(() => browser.execute((scheme, size) =>
+        document.querySelector(".app")?.dataset.colorScheme === scheme &&
+        parseFloat(getComputedStyle(document.body).fontSize) === size, scheme, size),
+      { label: `${scheme} at ${size}px` });
+      const { iconHeight, labeledHeight, labelSize } = await browser.execute(() => {
+        const icon = document.querySelector('.shared-toolbar button[aria-label="Toolbar fixture"]');
+        const labeled = document.querySelector('.shared-toolbar button[aria-label="Missing Bro"]');
+        return {
+          iconHeight: icon.getBoundingClientRect().height,
+          labeledHeight: labeled.getBoundingClientRect().height,
+          labelSize: parseFloat(getComputedStyle(labeled.querySelector("span")).fontSize),
+        };
+      });
+      assert.equal(labeledHeight, iconHeight, `toolbar button heights in ${scheme} at ${size}px`);
+      assert.ok(labelSize < size, `toolbar labels use smaller text at ${size}px`);
+    }
+    observer.sendIntent("SetFontSize", undefined, { value: originalFontSize });
     await browser.$('.shared-toolbar button[aria-label="Missing Bro"]').click();
     await waitFor(() => browser.execute(() => document.body.textContent.includes("unavailable for this selection")),
       { label: "missing Bro cannot launch another processor" });
@@ -137,6 +159,7 @@ export async function runSharedToolbarFlow(browser, observer) {
     await browser.keys("Escape");
     if (previous) set(previous);
     observer.sendIntent("SetGeneralOption", undefined, { key: "colorScheme", value: originalScheme });
+    observer.sendIntent("SetFontSize", undefined, { value: originalFontSize });
     await goToPanelPath(browser, observer, "left", originalPath);
     fs.rmSync(hostPath(folder), { recursive: true, force: true });
   }

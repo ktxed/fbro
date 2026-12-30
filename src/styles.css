@@ -8794,6 +8794,12 @@ textarea,
 }
 .shared-toolbar button:hover,
 .toolbar-settings__list button:hover { background: var(--bg-hover); }
+.shared-toolbar button {
+  font-size: calc(var(--font-size) - 2px);
+  line-height: 1.2;
+  box-sizing: content-box;
+  min-height: max(16px, 1.2em);
+}
 .shared-toolbar button[aria-pressed="true"],
 .toolbar-settings__placement label:has(:checked[type=radio]) {
   background: var(--bg-cursor);
