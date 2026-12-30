@@ -115,6 +115,19 @@ fn to_wide(s: &str) -> Vec<u16> {
 }
 
 impl Platform for WindowsPlatform {
+    fn pick_program(&self, window: &tauri::WebviewWindow) -> Result<Option<PathBuf>, String> {
+        Ok(rfd::FileDialog::new().set_parent(window).set_title("Choose a program").add_filter("Programs", &["exe"]).pick_file())
+    }
+
+    fn program_command(&self, path: &std::path::Path) -> Result<Command, String> {
+        if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+            return Err("Choose a Windows executable (.exe)".into());
+        }
+        let mut command = Command::new(path);
+        command.creation_flags(CREATE_NO_WINDOW);
+        Ok(command)
+    }
+
     fn os_notification_platform(&self) -> &'static str { "windows" }
 
     fn supports_os_notifications(&self) -> bool {

@@ -4,6 +4,7 @@ import { resolveWsUrl, WsClient } from "./ws/client";
 import { attachEditorSessions } from "./editor/sessions";
 import { Layout } from "./components/Layout";
 import { JobsBar } from "./components/JobsBar";
+import { SharedToolbar } from "./components/SharedToolbar";
 import { Toolbar } from "./components/Toolbar";
 import { applyZoom } from "./utils/zoom";
 import { resolveColorScheme } from "./theme/colorSchemes";
@@ -75,6 +76,7 @@ export function App() {
   }, [dispatch]);
 
   const client = clientRef.current;
+  const sharedToolbar = client && <SharedToolbar client={client} onOpenJobsView={() => setJobsViewOpen(true)} />;
 
   useEffect(() => {
     if (!client) return;
@@ -100,8 +102,10 @@ export function App() {
           style={{ colorScheme: colorScheme.mode }}
         >
           <CustomSchemeStyles catalog={state.settings.general.colorSchemes} />
+          {state.settings.general.toolbar.placement === "top" && sharedToolbar}
           {client && <Layout client={client} jobsViewOpen={jobsViewOpen} onCloseJobsView={() => setJobsViewOpen(false)} onOpenJobsView={() => setJobsViewOpen(true)} />}
           {client && <JobsBar client={client} onOpenJobsView={() => setJobsViewOpen(true)} />}
+          {state.settings.general.toolbar.placement === "bottom" && sharedToolbar}
           {client && <Toolbar client={client} onOpenJobsView={() => setJobsViewOpen(true)} />}
         </div>
       </ModalStackProvider>

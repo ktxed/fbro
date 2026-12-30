@@ -38,10 +38,10 @@ export async function runKeyboardShortcutsFlow(browser, observer) {
     const sidebar = await browser.execute(() => [...document.querySelectorAll('.settings-modal__sidebar [role="tab"]')].map(tab => ({
       label: tab.textContent.trim(), icon: tab.querySelector('svg')?.getAttribute('aria-hidden'),
     })));
-    assert.deepEqual(sidebar.map(tab => tab.label), ["General", "Display", "Bros", "Sharing", "Shortcuts"]);
+    assert.deepEqual(sidebar.map(tab => tab.label), ["General", "Display", "Bros", "Sharing", "Toolbar", "Shortcuts"]);
     assert.ok(sidebar.every(tab => tab.icon === "true"), "every settings tab has a decorative icon");
     await key("Home");
-    for (const id of ["display", "bros", "sharing", "keyboard"]) {
+    for (const id of ["display", "bros", "sharing", "toolbar", "keyboard"]) {
       await key("ArrowDown");
       assert.equal(await focused(`settings-tab-${id}`), true, "settings sidebar keeps roving focus");
     }

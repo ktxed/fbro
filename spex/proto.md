@@ -53,6 +53,17 @@ wrap on, the others off) and broadcasts the authoritative value; any other
 value type returns `BAD_SETTING`. The editor renders from the patch, with no
 optimistic toggle.
 
+`general.toolbar` is an object in settings snapshots and patches.
+`SetGeneralOption { key: "toolbar", value: { placement, appearance, items } }` replaces it
+as one value. Placement is `hidden`, `top` or `bottom`. Appearance is
+`perButton` (the default), `icons`, `labels` or `both`. The snapshot also
+provides read-only `general.toolbarDefaults` for the editor. Each item has a
+`kind`. A `separator` has no other fields. All other items require a boolean
+`showLabel`. A `command` stores an `id` only in addition to these fields.
+A `bro` stores a catalog `id` and `label`. A `bookmark` or `program` stores
+`path` and `label`. Invalid values return `BAD_SETTING` without modifying
+the row. Choosing or starting programs is local to the main desktop window.
+
 Settings snapshots and settings-domain patches expose `general.showButtonBar`
 as a boolean. `SetGeneralOption { key: "showButtonBar", value: true | false }`
 updates and persists the application-wide bottom button bar visibility, then

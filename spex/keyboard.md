@@ -39,6 +39,12 @@ and sharing patches do not move focus. Covered Settings controls remain inert.
   modal guard. A guarded panel suppresses keyboard actions and focus intents.
 - `Toolbar` uses the same conditions to suppress modal-opening and file-command
   shortcuts. Zoom shortcuts remain global.
+- Shared toolbar clicks preserve listing focus. Buttons are outside the Tab
+  order. The command palette includes visible toolbar Bros, folders and
+  programs by label, alongside the regular commands. Shift with click or
+  Enter opens a folder in the opposite panel. Toolbar settings use native
+  placement radios and a single tab stop for the ordered list, with Up,
+  Down, Home and End. The existing Shortcuts tab remains last.
 - Settings → Display's **Show bottom button bar** checkbox and the command
   palette's **Toggle Button Bar** command control persistent visibility. There
   is no default binding for the toggle. `Toolbar` stays mounted when hidden,

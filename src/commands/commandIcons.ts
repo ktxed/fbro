@@ -1,7 +1,7 @@
 // Icons for registry commands, shared by the command palette and the file
 // context menu so a command looks the same wherever it is offered.
 import {
-  type Icon,
+  type Icon, IconChartDonut, IconMapPin,
   IconSearch, IconSettings, IconListDetails, IconLayoutBottombar, IconTerminal2,
   IconDeviceUsb, IconTerminal, IconLogout, IconInfoCircle, IconCursorText, IconEye,
   IconEdit, IconFilePlus, IconCopy, IconArrowsMove, IconCut, IconClipboard,
@@ -53,6 +53,8 @@ export const COMMAND_ICONS: Partial<Record<string, Icon>> = {
   "panel.filter.open": IconFilter,
   "panel.path.sync": IconArrowsExchange,
   "panel.context_menu": IconDots,
+  "panel.disk_space": IconChartDonut,
+  "panel.geo_grid": IconMapPin,
   "panel.toggle_hidden": IconEyeOff,
   "panel.toggle_view_mode": IconLayoutGrid,
   "panel.resize.left": IconArrowBarLeft,

@@ -147,6 +147,8 @@ pub(crate) fn build_state_snapshot(
                 general: GeneralSettingsSchema {
                     show_hidden_default: state.settings.general.show_hidden_default,
                     show_button_bar: state.settings.general.show_button_bar,
+                    toolbar: state.settings.general.toolbar.clone(),
+                    toolbar_defaults: Default::default(),
                     panel_min_width_percent: state.settings.general.panel_min_width_percent,
                     panel_size_cache_seconds: state.settings.general.panel_size_cache_seconds,
                     geo_map_style: state.settings.general.geo_map_style.clone(),

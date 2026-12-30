@@ -65,6 +65,8 @@ the pool keeps the worker marked `Cancelling` until it physically returns.
 
 | Method | Purpose |
 |---|---|
+| `pick_program(window)` | Main-thread native picker, parented to the main window. Linux uses GTK FileChooserNative. Windows and macOS use rfd. Cancel returns no path. |
+| `program_command(path)` | Construct a direct executable launch. Windows requires an EXE and suppresses a console. macOS opens application bundles with /usr/bin/open -a. Only the local main window can start a matching visible shortcut. No selection or shell arguments are accepted. |
 | `open_file(path)` | Fire-and-forget: open with the OS default association. |
 | `open_in_editor(path) -> Result<path, error>` | Open in the user's default text editor. |
 | `open_terminal(path)` | Launch a terminal emulator with `path` as cwd. |

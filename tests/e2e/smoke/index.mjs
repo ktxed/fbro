@@ -41,6 +41,7 @@ import { runViewerFlow } from "./cases/viewer.mjs";
 import { runDiffFlow } from "./cases/diff.mjs";
 import { runHeicFlow } from "./cases/heic.mjs";
 import { runButtonBarFlow } from "./cases/button-bar.mjs";
+import { runSharedToolbarFlow } from "./cases/shared-toolbar.mjs";
 import { runPanelResizeFlow } from "./cases/panel-resize.mjs";
 import { runColorSchemeFlow } from "./cases/color-scheme.mjs";
 import { runColorSchemeEditorFlow } from "./cases/color-scheme-editor.mjs";
@@ -147,6 +148,7 @@ async function main() {
 
     if (process.env.FBRO_E2E_BUTTON_BAR_ONLY === "1") {
       await runButtonBarFlow(browserA, observerA);
+      await runSharedToolbarFlow(browserA, observerA);
       return;
     }
 
@@ -231,6 +233,7 @@ async function main() {
     await runKeyboardShortcutsFlow(browserA, observerA);
     await runNotificationsFlow(browserA, observerA);
     await runButtonBarFlow(browserA, observerA);
+    await runSharedToolbarFlow(browserA, observerA);
     await runPanelResizeFlow(browserA, observerA);
     await runColorSchemeFlow(browserA, observerA);
     await runColorSchemeEditorFlow(browserA, observerA);

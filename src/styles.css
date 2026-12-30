@@ -8748,3 +8748,210 @@ textarea,
 }
 .media-info .viewer__mode-btn { color: var(--text); }
 .media-info :focus-visible { outline: 1px solid var(--border-focus); outline-offset: -1px; }
+
+/* The shared row scrolls horizontally without pushing the panel split. */
+.shared-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 3px 6px;
+  gap: 2px;
+  background: var(--bg-header);
+}
+.shared-toolbar--top { border-bottom: 1px solid var(--border); }
+.shared-toolbar--bottom { border-top: 1px solid var(--border); }
+.shared-toolbar [role="separator"] {
+  height: 17px;
+  margin: 0 5px;
+  border-left: 1px solid var(--border);
+}
+.shared-toolbar button,
+.toolbar-settings__list button {
+  appearance: none;
+  font: inherit;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 7px;
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  cursor: pointer;
+}
+.shared-toolbar button:hover,
+.toolbar-settings__list button:hover { background: var(--bg-hover); }
+.shared-toolbar button[aria-pressed="true"],
+.toolbar-settings__placement label:has(:checked[type=radio]) {
+  background: var(--bg-cursor);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.shared-toolbar button span,
+.toolbar-settings__list button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shared-toolbar button span { max-width: 28ch; }
+.shared-toolbar button:disabled,
+.toolbar-settings button:disabled { opacity: .45; cursor: default; }
+
+#settings-panel-toolbar { container-type: size; }
+.toolbar-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+.toolbar-settings h3 {
+  color: var(--text-path);
+  font: inherit;
+}
+.toolbar-settings small {
+  color: var(--text-dim);
+  font-size: .92em;
+  overflow-wrap: anywhere;
+}
+.toolbar-settings__placement,
+.toolbar-settings__placement [role="radiogroup"],
+.toolbar-settings label,
+.toolbar-settings__tools,
+.toolbar-settings__tools button,
+.toolbar-settings__field,
+.toolbar-settings__field button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toolbar-settings__placement {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.toolbar-settings label { white-space: nowrap; }
+.toolbar-settings__tools button,
+.toolbar-settings__placement [role="radiogroup"] label,
+.toolbar-settings input[type="text"],
+.toolbar-settings input[type="search"],
+.toolbar-settings select {
+  appearance: none;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 5px 8px;
+  font: inherit;
+  min-width: 0;
+}
+.toolbar-settings select {
+  padding-right: 24px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+    linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+  background-size: 5px 5px;
+  background-position: right 12px center, right 7px center;
+  background-repeat: no-repeat;
+}
+.toolbar-settings label, .toolbar-settings__tools button { cursor: pointer; }
+.toolbar-settings input[type="radio"], .toolbar-settings input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+.toolbar-settings__formats, .toolbar-settings__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.toolbar-settings__formats {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.toolbar-settings__formats select,
+.toolbar-settings input:is([type="text"],[type="search"]) { flex: 1; }
+.toolbar-settings__preview {
+  min-height: 37px;
+  border: 1px solid var(--border);
+  padding: 3px 5px;
+}
+.toolbar-settings__preview button {
+  padding: 3px 6px;
+  border-color: var(--border);
+}
+.toolbar-settings__preview button[aria-current="true"],
+.toolbar-settings__list button[aria-selected="true"] {
+  background: var(--bg-selected);
+  color: var(--text-selected);
+}
+.toolbar-settings__preview button[aria-current="true"] { border-color: var(--text-selected); }
+.toolbar-settings__columns { flex: 1; min-height: 185px; margin: 6px 0; }
+.toolbar-settings__columns section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 8px;
+}
+.toolbar-settings__tools { flex-wrap: wrap; gap: 4px; min-height: 30px; }
+.toolbar-settings__tools button { padding: 5px; gap: 3px; }
+.toolbar-settings__tools button:hover { background: var(--bg-hover); }
+.toolbar-settings__list {
+  flex: 1;
+  overflow: auto;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+.toolbar-settings__list > small { display: block; padding: 8px; }
+.toolbar-settings__list button {
+  width: 100%;
+  padding: 4px 7px;
+  min-height: 33px;
+  border-radius: 0;
+  border-width: 0 0 1px;
+  border-color: var(--border);
+  text-align: left;
+}
+.toolbar-settings__list button[draggable] { cursor: grab; }
+.toolbar-settings__list button > span { flex: 1; }
+.toolbar-settings__list small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.toolbar-settings__list button > svg:last-child {
+  box-sizing: content-box;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.toolbar-settings__list button[aria-pressed=true] > svg:last-child {
+  color: var(--text-path);
+  background: var(--bg-drop);
+  border-color: var(--border-focus);
+}
+.toolbar-settings__field label { min-width: 115px; }
+.toolbar-settings__field input:disabled { color: var(--text-dim); }
+.toolbar-settings .modal__actions {
+  padding: 9px 0;
+  background: var(--bg-panel);
+  flex-wrap: wrap;
+}
+.toolbar-settings .modal__actions button:first-child { margin-right: auto; }
+.toolbar-settings :is(input,select,button):focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+@container (max-height: 580px) {
+  .toolbar-settings { gap: 5px; }
+  .toolbar-settings__columns { margin: 3px 0; min-height: 154px; }
+  .toolbar-settings__columns section { gap: 5px; }
+  .toolbar-settings__list button { min-height: 28px; padding-block: 2px; }
+  .toolbar-settings__formats { padding-top: 6px; }
+  .toolbar-settings input[type="text"], .toolbar-settings input[type="search"],
+  .toolbar-settings select, .toolbar-settings__placement [role="radiogroup"] label { padding-block: 3px; }
+  .toolbar-settings .modal__actions { padding: 6px 0 0; }
+}
+@container (max-width: 610px) {
+  .toolbar-settings { height: auto; }
+  .toolbar-settings__columns, .toolbar-settings__formats { grid-template-columns: 1fr; gap: 10px; }
+  .toolbar-settings__columns section { height: 210px; }
+}

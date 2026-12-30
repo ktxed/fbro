@@ -6,7 +6,7 @@ description: A tour of fbro's settings, tab by tab.
 import Shortcut from "../../../components/Shortcut.astro";
 import Screenshot from "../../../components/Screenshot.astro";
 
-Open **Settings** with <Shortcut id="app.settings" />. Changes apply straight
+Open **Settings** with <Shortcut id="app.settings" />. Most changes apply straight
 away and are saved by fbro itself, so they follow you across restarts and into
 every window.
 
@@ -49,6 +49,41 @@ Remote access, pairing and shared folders, and how long an unreachable peer's
 sources stay in the source bar (**Remove after**, and **While copying**). See
 [Pairing two machines](../../remote/pairing/) and
 [The connection drops](../../remote/troubleshooting/#the-connection-drops).
+
+## Toolbar
+
+Choose **Top** or **Bottom** to show one row of shortcuts for both panels.
+**Hidden** is the default and keeps your buttons for later. **Show bottom
+button bar (F-bar)** controls the function key bar independently.
+
+<Screenshot name="settings-toolbar" alt="Toolbar settings with a preview above Available actions and Pinned buttons" />
+
+Search **Available actions** or filter by type. Select an action to pin it,
+then select it again to unpin it. Under **Pinned buttons**, use **Program…**
+or **Separator** to add those items. Drag buttons into place or use the arrow
+buttons. Select a button in the preview or list to change its label below.
+
+Choose a **Preset** to replace the draft with a starting set. **Appearance**
+controls icons and labels across the row. **Per button** uses each button’s
+**Show label** setting. **Restore defaults** resets the buttons and appearance
+while keeping your placement. Choose **Apply** to save your changes. **Cancel**
+or leaving the tab discards the draft.
+
+- **Command** runs a command from the palette. Turn on **Show label** to
+  display its built-in name. Commands start with just an icon.
+- **Bro** opens the chosen processor for the active panel’s selection or
+  current entry. Check its options before launching.
+- **Bookmark** copies a saved folder path. Hover to see the full path, even
+  with the label hidden. Hold Shift while opening it to use the opposite
+  panel. Removing the original bookmark leaves the shortcut in place.
+- **Program** starts an application without passing any files. Type its full
+  executable path or choose **Browse…**. On macOS you can choose an app bundle.
+- **Separator** puts a divider between buttons.
+
+Bros, bookmarks and programs start with visible labels. You can rename them
+or turn off **Show label**. With the toolbar visible, open the command palette
+with <Shortcut id="app.command_palette" /> and search for a label to activate
+a shortcut from the keyboard.
 
 ## Shortcuts
 

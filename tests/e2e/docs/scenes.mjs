@@ -389,6 +389,17 @@ export const scenes = {
     await browser.keys("Escape");
   },
 
+  "settings-toolbar": async (browser, observer) => {
+    await prepare(browser, observer);
+    await browser.keys(["Control", ","]);
+    await browser.$('[data-testid="settings-tab-toolbar"]').waitForDisplayed();
+    await browser.$('[data-testid="settings-tab-toolbar"]').click();
+    await browser.$('[data-testid="toolbar-top"]').click();
+    await browser.$(".toolbar-settings__preview").waitForDisplayed();
+    await shot(browser, "settings-toolbar");
+    await closeSettings(browser);
+  },
+
   "settings-shortcuts": async (browser, observer) => {
     await prepare(browser, observer);
     await browser.keys(["Control", ","]);

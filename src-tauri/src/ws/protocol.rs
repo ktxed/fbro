@@ -834,6 +834,8 @@ pub struct ModalSizePreferenceSchema {
 pub struct GeneralSettingsSchema {
     pub show_hidden_default: bool,
     pub show_button_bar: bool,
+    pub toolbar: crate::state::toolbar::Toolbar,
+    pub toolbar_defaults: crate::state::toolbar::Toolbar,
     pub panel_min_width_percent: u8,
     pub panel_size_cache_seconds: u64,
     pub disk_explorer_cache_minutes: u64,

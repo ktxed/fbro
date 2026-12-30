@@ -11,12 +11,31 @@ Settings are exposed through a tabbed modal dialog triggered by **Ctrl+,** (or *
 |---|---|
 | Modal shape | Vertical icon-and-label tab list (left) + content area (right) |
 | Trigger | Command `app.settings`, default binding **Ctrl+,** / **Cmd+,**, also reachable from the command palette |
-| Apply model | Live-apply — no Save button. Each control dispatches its own typed intent on change; BE pushes `StatePatch` |
+| Apply model | Live-apply except for the Toolbar draft. Each control dispatches its own typed intent on change; BE pushes `StatePatch` |
 | Wire surface | Per-setting intents (typed). One fat `UpdateSetting { path, value }` intent was rejected. |
 | Persistence | General settings → `settings.json`; local location settings → `fbro.sqlite3` |
 | Defaults | Hardcoded in BE `Default` impls; missing or corrupt file → defaults silently, no error |
 | Validation | Authoritative on BE. FE controls reflect `state.settings.*` after the BE confirms — no optimistic updates |
 | Backdrop click | Does **not** close — settings is a considered action; explicit close (Esc or Close button) required |
+
+## Shared toolbar
+
+The Toolbar tab controls `general.toolbar` independently of `showButtonBar`.
+Older files and malformed toolbar data get a hidden row with Disk Space
+Explorer, Geo Grid, a separator, ZIP and Unzip. The row sits above the panels
+or immediately after the jobs bar. An empty row takes no space.
+
+Placement, appearance, the F-bar switch and button edits are a local draft.
+The preview reflects the draft. Apply submits the toolbar and any changed
+showButtonBar setting. Leaving the tab or cancelling discards the draft.
+Restore defaults copies items and appearance from the read-only snapshot
+field `general.toolbarDefaults`. Per-button label settings survive global
+appearance changes. Changing a single checkbox while a global override is
+active copies the visible label choices and returns to per-button mode.
+Command titles come from the registry. New commands default to icon only.
+Bros, bookmark paths and absolute program paths have editable labels visible
+by default. Folder pins copy the bookmarked path. Later bookmark edits leave
+that copy unchanged. See [the protocol](proto.md) for the wire shape.
 
 ## Architecture
 

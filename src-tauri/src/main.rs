@@ -197,6 +197,42 @@ fn try_forward_cli_open(request: &CliOpenRequest) -> bool {
     })
 }
 
+// Synchronous Tauri commands run on the UI thread, as required by GTK.
+#[tauri::command]
+fn pick_toolbar_program(window: tauri::WebviewWindow) -> Result<Option<String>, String> {
+    if window.label() != "main" {
+        return Err("Use the main window to choose a program".into());
+    }
+    platform::create_platform().pick_program(&window)?
+        .map(|path| path.into_os_string().into_string().map_err(|_| "Program path is not UTF-8".into()))
+        .transpose()
+}
+
+#[tauri::command]
+async fn launch_toolbar_program(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, state::SharedState>,
+    index: usize,
+    path: String,
+) -> Result<(), String> {
+    let platform = {
+        let app = state.lock().await;
+        if window.label() != "main" || !app.settings.general.toolbar.matches_program(index, &path) {
+            return Err("This toolbar shortcut has changed".into());
+        }
+        app.platform.clone()
+    };
+    let mut command = tokio::task::spawn_blocking(move || {
+        platform.program_command(std::path::Path::new(&path))
+    }).await.map_err(|e| e.to_string())??;
+    use std::process::Stdio;
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut child = tokio::process::Command::from(command).spawn()
+        .map_err(|e| format!("Could not start program: {e}"))?;
+    tokio::spawn(async move { let _ = child.wait().await; });
+    Ok(())
+}
+
 #[tauri::command]
 fn probe_fbro_command() -> Result<platform::ShellCommandStatus, String> {
     platform::create_platform().probe_fbro_command()
@@ -426,6 +462,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_path_info,
             frontend_config,
+            pick_toolbar_program,
+            launch_toolbar_program,
             probe_fbro_command,
             install_fbro_command,
             remove_fbro_command,
@@ -522,6 +560,7 @@ fn main() {
                     app_state.pending_cli_opens.push(request);
                 }
                 let shared_state = Arc::new(Mutex::new(app_state));
+                app.manage(Arc::clone(&shared_state));
                 if let Ok(mut slot) = file_server_state.lock() {
                     *slot = Some(Arc::clone(&shared_state));
                 }

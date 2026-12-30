@@ -234,6 +234,7 @@ export interface PendingOpenWith {
 }
 
 export interface PendingBro {
+  pinned?: { id: string; label: string };
   panelId: string;
   dirPath: string;
   requestId: string;
@@ -306,7 +307,7 @@ export interface PendingSearch {
   searchParams: SearchParams | null;
 }
 
-export type SettingsTab = "general" | "display" | "colorScheme" | "bros" | "sharing" | "keyboard";
+export type SettingsTab = "toolbar" | "general" | "display" | "colorScheme" | "bros" | "sharing" | "keyboard";
 
 export interface PendingAttributes {
   panelId: string;
@@ -513,7 +514,7 @@ const initialState: AppState = {
   globalSelections: [],
   fontSize: 13,
   settings: {
-    general: { showHiddenDefault: false, showButtonBar: true, panelMinWidthPercent: 25, panelSizeCacheSeconds: 60, diskExplorerCacheMinutes: 5, geoMapStyle: "", osNotificationsEnabled: true, remoteRetireIdleSeconds: 30, remoteRetireBusySeconds: 300, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
+    general: { showHiddenDefault: false, showButtonBar: true, toolbar: { placement: "hidden", appearance: "perButton", items: [] }, toolbarDefaults: { placement: "hidden", appearance: "perButton", items: [] }, panelMinWidthPercent: 25, panelSizeCacheSeconds: 60, diskExplorerCacheMinutes: 5, geoMapStyle: "", osNotificationsEnabled: true, remoteRetireIdleSeconds: 30, remoteRetireBusySeconds: 300, editorWordWrap: true, editorLineNumbers: false, editorShowWhitespace: false, supportsOsNotifications: false, supportsOsNotificationSettings: false, osNotificationPlatform: "none", rememberWindowState: true, preserveAttributes: true, autoResumeCopies: true, ludicrousMode: false, enableHeic2any: false, maxImageSizeMb: 512, savePanelViewMode: false, rememberSortPerLocation: false, locationSettingsCount: 0, iconCacheDir: "", iconCacheRevision: 0, supportsManagedThumbnails: false, enableVideoThumbnails: true, thumbnailMaxImageSizeMb: 100, thumbnailVideoFrameSkip: 5, streamThumbnails: true, sessionPath: "", bookmarksPath: "", thumbnailCacheDir: "", thumbnailCacheItemCount: 0, thumbnailCacheSizeBytes: 0, persistPanelTabs: true, procTreeMode: false, colorScheme: "fbro-dark", followSystemColorScheme: false, activeColorScheme: "fbro-dark", colorSchemes: EMPTY_COLOR_SCHEME_CATALOG, systemColorScheme: null, sevenzipExtractor: "auto", sevenzipCustomPath: "", sevenzipResolvedPath: "", fedupDefaultIgnorePatterns: ".git\n.idea\n.vscode\n.venv\nnode_modules\n__MACOSX\n._*\n.DS_Store\nartifacts/e2e\ndist/assets\ntarget/debug\ntarget/release\ntarget/bundle\n.m2", searchIgnorePatterns: "", searchIgnorePatternsDefault: "", compareMaxFileSizeMb: 10, compareDifferMode: "internal", diffViewMode: "split", compareExternalCommand: "", quickTerminalEditor: "nano", zshEmacsKeymap: false, notesFolder: "", notesFolderResolved: "", buttonBarKeys: "numbers", functionKeysOfferAnswered: false, systemFunctionKeysStandard: null },
     modalSizes: {},
   },
 };
@@ -1740,14 +1741,20 @@ function reducer(state: AppState, action: AppAction): AppState {
             pre: bro.pre ?? { score: 0, reason: "Available for this selection" },
             params: bro.params ?? [],
           }));
+          const pinned = state.pendingBro.pinned;
+          // Media catalog ids group OS-specific executables and app bundles.
+          const options = pinned ? normalizedBros.filter(({ id, name }) =>
+            pinned.id.startsWith("media:") ? pinned.id === `media:${name.toLowerCase()}` : id === pinned.id
+          ) : normalizedBros;
+          const unavailable = pinned && options.length === 0;
           return {
             ...state,
             pendingBro: {
               ...state.pendingBro,
-              status: "ready",
+              status: unavailable ? "error" : "ready",
               inputs: (msg as BroOptionsReadyMessage).inputs,
-              bros: normalizedBros,
-              error: undefined,
+              bros: options,
+              error: unavailable ? `${pinned.label} is unavailable for this selection.` : undefined,
             },
           };
         case "BroOptionsFailed":

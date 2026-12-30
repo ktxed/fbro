@@ -33,6 +33,8 @@ pub struct GeneralSettings {
     /// Show the classic bottom command buttons without affecting shortcuts.
     #[serde(default = "default_true")]
     pub show_button_bar: bool,
+    #[serde(default, deserialize_with = "read_toolbar")]
+    pub toolbar: super::toolbar::Toolbar,
     /// Deliver selected operation feedback through the OS while fbro is inactive.
     #[serde(default = "default_true")]
     pub os_notifications_enabled: bool,
@@ -496,11 +498,18 @@ fn migrate_settings(settings: &mut Settings) {
     }
 }
 
+// A damaged toolbar must not reset unrelated preferences or key bindings.
+fn read_toolbar<'de, D: serde::Deserializer<'de>>(d: D) -> Result<super::toolbar::Toolbar, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
             show_hidden_default: false,
             show_button_bar: true,
+            toolbar: Default::default(),
             os_notifications_enabled: true,
             remote_retire_idle_seconds: default_remote_retire_idle_seconds(),
             remote_retire_busy_seconds: default_remote_retire_busy_seconds(),
@@ -882,5 +891,69 @@ mod tests {
         let decoded: GeneralSettings = serde_json::from_str(
             &serde_json::to_string(&enabled).unwrap()).unwrap();
         assert!(decoded.enable_heic2any);
+    }
+}
+
+#[cfg(test)]
+mod shared_toolbar_tests {
+    use super::Settings;
+    use serde_json::json;
+
+    #[test]
+    fn old_settings_start_hidden_with_command_and_archive_shortcuts() {
+        let mut file = serde_json::to_value(Settings::default()).unwrap();
+        file["general"].as_object_mut().unwrap().remove("toolbar");
+        let restored: Settings = serde_json::from_value(file).unwrap();
+        let general = &serde_json::to_value(restored).unwrap()["general"];
+        assert_eq!(general["toolbar"]["placement"], "hidden");
+        assert_eq!(general["toolbar"]["items"][0], json!({"kind":"command","id":"panel.disk_space","showLabel":false}));
+        assert_eq!(general["toolbar"]["items"][4]["id"], "native:extract-zip");
+        assert_eq!(general["show_button_bar"], true);
+    }
+
+    #[test]
+    fn ordered_buttons_survive_reload() {
+        let mut file = serde_json::to_value(Settings::default()).unwrap();
+        let path = std::env::current_exe().unwrap();
+        let row = json!({"placement":"bottom","appearance":"labels","items":[
+            {"kind":"bookmark","path":"/tmp","label":"Temp","showLabel":false},
+            {"kind":"separator"},
+            {"kind":"program","path":path,"label":"Editor","showLabel":true},
+            {"kind":"command","id":"app.settings","showLabel":true}
+        ]});
+        file["general"]["toolbar"] = row.clone();
+        let restored: Settings = serde_json::from_value(file).unwrap();
+        assert_eq!(serde_json::to_value(restored).unwrap()["general"]["toolbar"], row);
+    }
+}
+
+#[cfg(test)]
+mod shared_toolbar_validation {
+    use super::super::toolbar::Toolbar;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_unknown_placement_renamed_commands_and_relative_executables() {
+        assert!(serde_json::from_value::<Toolbar>(json!({"placement":"replace","items":[]})).is_err());
+        for item in [
+            json!({"kind":"command","id":"app.settings","showLabel":true,"label":"Delete"}),
+            json!({"kind":"program","path":"relative","label":"Tool","showLabel":true}),
+            json!({"kind":"bro","id":"","label":"Pack","showLabel":false}),
+        ] {
+            assert!(serde_json::from_value::<Toolbar>(json!({"placement":"top","items":[item]})).is_err());
+        }
+    }
+
+    #[test]
+    fn launch_requires_matching_visible_program() {
+        let path = std::env::current_exe().unwrap();
+        let row = |placement| serde_json::from_value::<Toolbar>(json!({"placement":placement,"items":[
+            {"kind":"program","path":path,"label":"Tool","showLabel":false}
+        ]})).unwrap();
+        let expected = path.to_str().unwrap();
+        assert!(row("top").matches_program(0, expected));
+        assert!(!row("top").matches_program(1, expected));
+        assert!(!row("bottom").matches_program(0, "/another"));
+        assert!(!row("hidden").matches_program(0, expected));
     }
 }

@@ -74,6 +74,19 @@ extern "C" {
 }
 
 impl Platform for MacOSPlatform {
+    fn pick_program(&self, window: &tauri::WebviewWindow) -> Result<Option<PathBuf>, String> {
+        Ok(rfd::FileDialog::new().set_parent(window).set_title("Choose a program").pick_file())
+    }
+
+    fn program_command(&self, path: &std::path::Path) -> Result<Command, String> {
+        if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app")) && path.is_dir() {
+            let mut command = Command::new("/usr/bin/open");
+            command.arg("-a").arg(path);
+            return Ok(command);
+        }
+        Ok(Command::new(path))
+    }
+
     fn single_instance_plugin(&self) -> Option<tauri::plugin::TauriPlugin<tauri::Wry>> {
         Some(single_instance::plugin())
     }

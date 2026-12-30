@@ -842,7 +842,22 @@ export interface BookmarkEntry {
   path: string;
 }
 
+export type ToolbarButton =
+  | { kind: "command"; id: string; showLabel: boolean }
+  | { kind: "bro"; id: string; label: string; showLabel: boolean }
+  | { kind: "bookmark"; path: string; label: string; showLabel: boolean }
+  | { kind: "program"; path: string; label: string; showLabel: boolean }
+  | { kind: "separator" };
+
+export interface ToolbarSettings {
+  appearance: "perButton" | "icons" | "labels" | "both";
+  placement: "hidden" | "top" | "bottom";
+  items: ToolbarButton[];
+}
+
 export interface GeneralSettings {
+  toolbar: ToolbarSettings;
+  toolbarDefaults: ToolbarSettings;
   showHiddenDefault: boolean;
   showButtonBar: boolean;
   /** Smallest share of the panel area, in percent, a panel may be dragged to. */

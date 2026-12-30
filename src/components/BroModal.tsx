@@ -245,6 +245,11 @@ export function BroModal({ client, bro }: BroModalProps) {
     }
   };
 
+  useEffect(() => {
+    // Open parameters only after discovery. The user still confirms every launch.
+    if (bro.pinned && bros.length === 1) activateBroForm(bros[0], { focusFields: true });
+  }, [bro.pinned, bros]);
+
   const selectBro = (index: number) => {
     const bro = bros[index];
     setSelectedIndex(index);

@@ -144,6 +144,7 @@ interface ExecuteCommandContext {
   panel?: PanelState;
   sources?: Record<string, Source>;
   otherPanelId?: string;
+  pinnedBro?: { id: string; label: string };
   onOpenJobsView?: () => void;
   onOpenCommandPalette?: () => void;
   onOpenFilter?: (initialValue: string) => void;
@@ -320,6 +321,7 @@ function openPassToBro(
   client: WsClient,
   panel: PanelState,
   explicitPath?: string,
+  pinned?: ExecuteCommandContext["pinnedBro"],
 ) {
   const requestId = globalThis.crypto?.randomUUID?.() ?? `bro-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const suggestedOutputDir = broSuggestedOutputDir(state, panel.panelId);
@@ -330,6 +332,7 @@ function openPassToBro(
       dirPath: panel.path.replace(/[/\\]+$/, ""),
       requestId,
       explicitPath,
+      pinned,
       status: "loading",
       inputs: [],
       bros: [],
@@ -637,7 +640,7 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
       return true;
     case "panel.pass_to_bro":
       if (focused && isGlobalSelectionSourceId(focused.panel.sourceId) && focused.panel.path !== "") return false;
-      return focused ? openPassToBro(state, dispatch, client, focused.panel) : false;
+      return focused ? openPassToBro(state, dispatch, client, focused.panel, undefined, context.pinnedBro) : false;
     case "file.compare":
       if (!focused) return false;
       client.sendIntent("CompareFiles", focused.panelId, { panelId: focused.panelId });
@@ -951,8 +954,9 @@ export function executeCommand(commandId: string, context: ExecuteCommandContext
     case "panel.source.previous":
       return focused ? navigateSource(client, focused.panelId, focused.panel, context.sources ?? state.sources, state.remoteSourceStatus, "previous") : false;
     case "panel.filter.open":
-      if (!focused || !context.onOpenFilter) return false;
-      context.onOpenFilter(focused.panel.filter?.value ?? "");
+      if (!focused) return false;
+      if (context.onOpenFilter) context.onOpenFilter(focused.panel.filter?.value ?? "");
+      else client.sendIntent("SetFilterMode", focused.panelId, { active: true });
       return true;
     case "panel.path.sync": {
       if (!focused) return false;

@@ -487,6 +487,14 @@ selection shape:
 
 ---
 
+### Toolbar shortcuts
+
+A shortcut stores the catalog id. It requests the regular `ListBros` for the
+active panel and restricts the correlated reply to that id. Media entries
+include the available platform variants of the named player. Missing options
+show an error. A single match opens its parameter form when applicable.
+The user still confirms through Pass to Bro, with normal launch validation.
+
 ## 6. Launch Semantics
 
 ### 6.1 Input passing

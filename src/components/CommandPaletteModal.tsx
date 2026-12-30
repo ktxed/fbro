@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toolbarDetails, useToolbarAction } from "./SharedToolbar";
 import { IconCommand } from "@tabler/icons-react";
 import { COMMAND_ICONS } from "../commands/commandIcons";
 
@@ -30,11 +31,22 @@ export function CommandPaletteModal({ client, onOpenJobsView }: CommandPaletteMo
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const commands = useMemo(() => (
-    COMMAND_PALETTE_COMMAND_IDS
+  const activate = useToolbarAction(client, onOpenJobsView);
+  const toolbar = state.settings.general.toolbar;
+  const commands = useMemo(() => {
+    const registry = COMMAND_PALETTE_COMMAND_IDS
       .map((commandId) => getCommand(state.commands, commandId))
-      .filter((command): command is InteractiveCommand => !!command)
-  ), [state.commands]);
+      .filter((command): command is InteractiveCommand => !!command);
+    if (toolbar.placement === "hidden") return registry;
+    toolbar.items.forEach((item, index) => {
+      if (item.kind === "separator" || item.kind === "command") return;
+      registry.push({
+        id: `toolbar.${index}`, title: item.label, category: `Toolbar · ${"path" in item ? item.path : item.id}`,
+        bindings: [], defaultBindings: [], customized: false,
+      });
+    });
+    return registry;
+  }, [state.commands, toolbar]);
 
   const filteredCommands = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -66,8 +78,12 @@ export function CommandPaletteModal({ client, onOpenJobsView }: CommandPaletteMo
 
   const close = () => dispatch({ type: "CLOSE_COMMAND_PALETTE" });
 
-  const executeSelectedCommand = (commandId: string) => {
+  const executeSelectedCommand = (commandId: string, shift: boolean) => {
     close();
+    if (commandId.startsWith("toolbar.")) {
+      activate(Number(commandId.slice("toolbar.".length)), shift);
+      return;
+    }
     executeCommand(commandId, {
       state,
       dispatch,
@@ -107,7 +123,7 @@ export function CommandPaletteModal({ client, onOpenJobsView }: CommandPaletteMo
     if (e.key === "Enter") {
       e.preventDefault();
       const command = filteredCommands[selectedIndex];
-      if (command) executeSelectedCommand(command.id);
+      if (command) executeSelectedCommand(command.id, e.shiftKey);
     }
   };
 
@@ -144,7 +160,8 @@ export function CommandPaletteModal({ client, onOpenJobsView }: CommandPaletteMo
           <div id="command-palette-list" className="command-palette__list" ref={listRef} role="listbox">
             {filteredCommands.map((command, index) => {
               const binding = formatPrimaryBinding(command);
-              const CommandIcon = COMMAND_ICONS[command.id] ?? IconCommand;
+              const pin = command.id.startsWith("toolbar.") && toolbar.items[Number(command.id.slice("toolbar.".length))];
+              const CommandIcon = pin ? toolbarDetails(pin, state).Icon : COMMAND_ICONS[command.id] ?? IconCommand;
               const selected = index === selectedIndex;
               return (
                 <button
@@ -158,7 +175,7 @@ export function CommandPaletteModal({ client, onOpenJobsView }: CommandPaletteMo
                   data-selected={selected ? "true" : "false"}
                   data-command-id={command.id}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => executeSelectedCommand(command.id)}
+                  onClick={event => executeSelectedCommand(command.id, event.shiftKey)}
                 >
                   <span className="command-palette__item-icon" aria-hidden="true">
                     {command.id === "app.about" ? <img src={fbroIcon} alt="" />

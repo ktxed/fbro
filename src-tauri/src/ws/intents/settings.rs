@@ -247,6 +247,16 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
                 };
                 state_guard.settings.general.editor_show_whitespace = v;
             }
+            "toolbar" => {
+                match serde_json::from_value(value.clone()) {
+                    Ok(toolbar) => state_guard.settings.general.toolbar = toolbar,
+                    Err(error) => {
+                        drop(state_guard);
+                        bad_setting(ctx.tx, &format!("Invalid toolbar: {error}")).await;
+                        return;
+                    }
+                }
+            }
             "showButtonBar" => {
                 let Some(v) = value.as_bool() else {
                     drop(state_guard);
@@ -806,6 +816,7 @@ async fn set_general_option(args: &Value, ctx: &mut IntentContext<'_>) {
             "general": {
                 "showHiddenDefault": general.show_hidden_default,
                 "showButtonBar": general.show_button_bar,
+                "toolbar": general.toolbar,
                 "panelMinWidthPercent": general.panel_min_width_percent,
                 "panelSizeCacheSeconds": general.panel_size_cache_seconds,
                 "geoMapStyle": general.geo_map_style,

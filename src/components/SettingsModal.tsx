@@ -1,11 +1,12 @@
 import { useRef, type ReactNode } from "react";
-import { IconSettings, IconDeviceDesktop, IconPalette, IconRobot, IconShare, IconKeyboard } from "@tabler/icons-react";
+import { IconLayoutNavbar, IconSettings, IconDeviceDesktop, IconPalette, IconRobot, IconShare, IconKeyboard } from "@tabler/icons-react";
 import { useAppDispatch, useAppState } from "../store";
 import type { SettingsTab } from "../store";
 import { SettingsKeyboardTab } from "./SettingsKeyboardTab";
 import { SettingsGeneralTab } from "./SettingsGeneralTab";
 import { SettingsDisplayTab } from "./SettingsDisplayTab";
 import { SettingsColorSchemeTab } from "./SettingsColorSchemeTab";
+import { SettingsToolbarTab } from "./SettingsToolbarTab";
 import { SettingsBrosTab } from "./SettingsBrosTab";
 import { SettingsSharingTab } from "./SettingsSharingTab";
 import type { WsClient } from "../ws/client";
@@ -19,6 +20,7 @@ const TABS: { id: SettingsTab; label: string; icon: ReactNode }[] = [
   { id: "colorScheme", label: "Color Scheme", icon: <IconPalette size={16} aria-hidden="true" /> },
   { id: "bros", label: "Bros", icon: <IconRobot size={16} aria-hidden="true" /> },
   { id: "sharing", label: "Sharing", icon: <IconShare size={16} aria-hidden="true" /> },
+  { id: "toolbar", label: "Toolbar", icon: <IconLayoutNavbar size={16} aria-hidden="true" /> },
   { id: "keyboard", label: "Shortcuts", icon: <IconKeyboard size={16} aria-hidden="true" /> },
 ];
 
@@ -77,7 +79,7 @@ export function SettingsModal({ client }: SettingsModalProps) {
         className="modal--settings"
         ariaModal
         ariaLabel="Settings"
-        defaultSize={{ width: 820, height: 560 }}
+        defaultSize={activeTab === "toolbar" ? { width: 1010, height: 710 } : { width: 820, height: 560 }}
         minSize={{ width: 620, height: 420 }}
       >
         <div className="modal__header">Settings</div>
@@ -126,15 +128,16 @@ export function SettingsModal({ client }: SettingsModalProps) {
               <SettingsColorSchemeTab general={state.settings.general} client={client} />
             )}
             {activeTab === "keyboard" && <SettingsKeyboardTab client={client} />}
+            {activeTab === "toolbar" && <SettingsToolbarTab client={client} close={close} />}
             {activeTab === "bros" && <SettingsBrosTab client={client} />}
             {activeTab === "sharing" && <SettingsSharingTab client={client} />}
           </div>
         </div>
-        <div className="modal__actions">
+        {activeTab !== "toolbar" && <div className="modal__actions">
           <button className="modal__btn" onClick={close}>
             Close
           </button>
-        </div>
+        </div>}
       </ResizableModal>
     </ModalLayer>
   );

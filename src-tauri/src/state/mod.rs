@@ -1,6 +1,7 @@
 pub mod location_settings;
 pub mod navigation;
 pub mod settings;
+pub mod toolbar;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

@@ -134,6 +134,14 @@ pub enum AlreadyRunningChoice {
 
 /// Abstraction over platform-specific environment queries and services.
 pub trait Platform: Send + Sync {
+    fn pick_program(&self, _window: &tauri::WebviewWindow) -> Result<Option<std::path::PathBuf>, String> {
+        Err("Program picker is unavailable".into())
+    }
+
+    fn program_command(&self, _path: &Path) -> Result<std::process::Command, String> {
+        Err("Program launch is unavailable".into())
+    }
+
     /// Called once on the main thread before GTK and WebKit start.
     fn configure_webview_environment(&self) {}
 

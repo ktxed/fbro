@@ -3,7 +3,7 @@ import { useCallback, useEffect } from "react";
 import { useAppDispatch, useAppState } from "../store";
 import type { WsClient } from "../ws/client";
 
-export function SettingsBrosTab({ client }: { client: WsClient }) {
+export function useBroCatalog(client: WsClient) {
   const dispatch = useAppDispatch();
   const catalog = useAppState().broCatalog;
 
@@ -18,6 +18,11 @@ export function SettingsBrosTab({ client }: { client: WsClient }) {
     loadCatalog();
   }, [loadCatalog]);
 
+  return { catalog, loadCatalog };
+}
+
+export function SettingsBrosTab({ client }: { client: WsClient }) {
+  const { catalog, loadCatalog } = useBroCatalog(client);
   return (
     <div className="settings-tab settings-bros" data-testid="settings-bros-panel">
       <div className="settings-tab__section">

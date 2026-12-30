@@ -64,6 +64,20 @@ fn should_disable_dmabuf(has_nvidia: bool, is_set: impl Fn(&str) -> bool) -> boo
 }
 
 impl Platform for LinuxPlatform {
+    fn pick_program(&self, window: &tauri::WebviewWindow) -> Result<Option<std::path::PathBuf>, String> {
+        use gtk::prelude::*;
+        let parent = window.gtk_window().map_err(|e| e.to_string())?;
+        let dialog = gtk::FileChooserNative::new(
+            Some("Choose a program"), Some(&parent), gtk::FileChooserAction::Open,
+            Some("Choose"), Some("Cancel"),
+        );
+        Ok(if dialog.run() == gtk::ResponseType::Accept { dialog.filename() } else { None })
+    }
+
+    fn program_command(&self, path: &Path) -> Result<Command, String> {
+        Ok(Command::new(path))
+    }
+
     fn configure_webview_environment(&self) {
         // NVIDIA's driver exposes one directory per GPU. WebKitGTK's DMA-BUF
         // renderer can add visible input latency on these systems.

@@ -1342,7 +1342,9 @@ export function Panel({
 
   // The filter input may mount only after the backend accepts SetFilterMode.
   useEffect(() => {
-    if (isFocused && !modalActive && panel.filterModeActive && shouldFocusFilterRef.current) {
+    if (isFocused && !modalActive && panel.filterModeActive) {
+      // The palette and shared toolbar can also request filter mode.
+      shouldFocusFilterRef.current = true;
       filterInputRef.current?.focus({ preventScroll: true });
     }
   }, [panel.filterModeActive]);

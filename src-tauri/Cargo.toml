@@ -91,6 +91,7 @@ linux-video = ["ffmpeg-next"]
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 drag = { version = "2.1.0", features = ["serde"] }
+rfd = { version = "0.15", default-features = false }
 
 [profile.release]
 codegen-units = 1
